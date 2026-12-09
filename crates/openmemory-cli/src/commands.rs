@@ -4,6 +4,7 @@ mod edit;
 mod file;
 mod folder;
 mod history;
+mod lint;
 mod page;
 mod search;
 
@@ -22,6 +23,7 @@ pub(crate) async fn run(command: Command, context: &Context) -> anyhow::Result<(
         Command::History { path } => history::history(path.as_deref(), context).await,
         Command::Revert { path, version } => history::revert(&path, version, context).await,
         Command::Changes { seen } => history::changes(seen, context).await,
+        Command::Lint(args) => lint::run(&args, context).await,
         Command::Api(args) => api::run(args, context).await,
         Command::Completion { shell } => {
             completion(shell);

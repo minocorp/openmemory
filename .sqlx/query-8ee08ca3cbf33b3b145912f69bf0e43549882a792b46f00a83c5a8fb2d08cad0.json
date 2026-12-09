@@ -1,0 +1,73 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n  f.path,\n  f.mime,\n  f.size,\n  f.created_at,\n  EXISTS (\n    SELECT 1\n    FROM page_links AS l\n    JOIN pages AS p ON p.id = l.from_page_id\n    WHERE l.to_file_id = f.id\n      AND p.deleted_at IS NULL\n  ) AS \"is_cited!\"\nFROM files AS f\nWHERE f.deleted_at IS NULL\n  AND ($1 OR f.path = ANY($2) OR f.path LIKE ANY($3))\nORDER BY f.path",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "files",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "mime",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "files",
+            "name": "mime"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "files",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "files",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "is_cited!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bool",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "8ee08ca3cbf33b3b145912f69bf0e43549882a792b46f00a83c5a8fb2d08cad0"
+}

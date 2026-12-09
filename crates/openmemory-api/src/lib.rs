@@ -2,6 +2,7 @@ mod changes;
 mod files;
 mod folder;
 mod headers;
+mod lint;
 mod pages;
 mod problem;
 mod search;
@@ -14,6 +15,7 @@ pub use changes::{
 pub use files::{FileText, FileView};
 pub use folder::{EntryKind, FolderEntry, FolderListing};
 pub use headers::{AUTHORIZATION, ETAG, IF_MATCH, IF_NONE_MATCH, PROBLEM_CONTENT_TYPE};
+pub use lint::{BrokenLinkView, LintReport, StaleBodyView, UncitedFileView};
 pub use pages::{
     AppendBody, FieldView, FileSourceView, Moved, Operation, PageCreate, PageEdit, PageMove,
     PageOverwrite, PageView, ReplaceBody, Restored, TimelineView, VersionList, VersionView,

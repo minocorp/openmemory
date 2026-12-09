@@ -2,6 +2,7 @@ mod changes;
 mod error;
 mod files;
 mod folder;
+mod lint;
 mod pages;
 mod precondition;
 mod purge;
@@ -66,6 +67,7 @@ pub(crate) fn router() -> Router<AppState> {
         .merge(folder::router())
         .merge(upload_links::router())
         .merge(tree::router())
+        .merge(lint::router())
         .merge(search::router())
         .merge(changes::router())
         .merge(system::router())
@@ -84,6 +86,7 @@ pub(crate) fn openapi() -> utoipa::openapi::OpenApi {
         folder::Doc::openapi(),
         upload_links::Doc::openapi(),
         tree::Doc::openapi(),
+        lint::Doc::openapi(),
         search::Doc::openapi(),
         changes::Doc::openapi(),
         system::Doc::openapi(),

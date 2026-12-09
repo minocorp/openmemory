@@ -1,8 +1,8 @@
 use std::fmt::Write;
 
 use openmemory_api::{
-    Changes, EntryKind, FolderEntry, HitKind, Operation, SearchHit, SearchResults, VersionList,
-    VersionView,
+    Changes, EntryKind, FolderEntry, HitKind, LintReport, Operation, SearchHit, SearchResults,
+    VersionList, VersionView,
 };
 
 use crate::output::Output;
@@ -90,6 +90,57 @@ pub(crate) fn changes(changes: &Changes, output: Output) -> String {
                 version.path,
                 version.version
             );
+        }
+    }
+    text
+}
+
+pub(crate) fn lint(report: &LintReport, output: Output) -> String {
+    let mut text = String::new();
+    let last_dream = report
+        .last_dream_at
+        .map_or_else(|| "never".to_owned(), |at| at.to_string());
+    let _ = writeln!(
+        text,
+        "{}  {}",
+        output.bold("Last dream:"),
+        output.dim(&format!(
+            "{last_dream} ({} change groups since)",
+            report.change_groups_since
+        ))
+    );
+    if !report.stale_bodies.is_empty() {
+        let _ = writeln!(text, "\n{}", output.bold("Stale bodies"));
+        for item in &report.stale_bodies {
+            let _ = writeln!(
+                text,
+                "  {} v{} (+{} timeline)",
+                item.path, item.version, item.appended_entries
+            );
+        }
+    }
+    if !report.uncited_files.is_empty() {
+        let _ = writeln!(text, "\n{}", output.bold("Uncited files"));
+        for file in &report.uncited_files {
+            let _ = writeln!(text, "  {} ({})", file.path, file.mime);
+        }
+    }
+    if !report.broken_links.is_empty() {
+        let _ = writeln!(text, "\n{}", output.bold("Broken links"));
+        for link in &report.broken_links {
+            let _ = writeln!(text, "  {} -> [[{}]]", link.from_path, link.target);
+        }
+    }
+    if !report.orphan_pages.is_empty() {
+        let _ = writeln!(text, "\n{}", output.bold("Orphan pages"));
+        for page in &report.orphan_pages {
+            let _ = writeln!(text, "  {page}");
+        }
+    }
+    if !report.unindexed_folders.is_empty() {
+        let _ = writeln!(text, "\n{}", output.bold("Unindexed folders"));
+        for folder in &report.unindexed_folders {
+            let _ = writeln!(text, "  {folder}/");
         }
     }
     text

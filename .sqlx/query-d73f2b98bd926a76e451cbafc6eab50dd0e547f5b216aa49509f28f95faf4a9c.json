@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT MAX(g.last_at)\nFROM change_groups AS g\nWHERE lower(g.task) LIKE 'dream%'\n  AND EXISTS (\n    SELECT 1\n    FROM page_versions AS v\n    WHERE v.group_id = g.id\n      AND ($1 OR v.path = $2 OR v.path = ANY($3) OR v.path LIKE ANY($4))\n  )",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "max",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bool",
+        "Text",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d73f2b98bd926a76e451cbafc6eab50dd0e547f5b216aa49509f28f95faf4a9c"
+}

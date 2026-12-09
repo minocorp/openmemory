@@ -1,7 +1,7 @@
 use axum::http::request::Parts;
 use openmemory_ops::{
-    DeleteInput, HistoryInput, MoveInput, ReadInput, RevertInput, SearchInput, UploadInput,
-    WriteInput,
+    DeleteInput, HistoryInput, LintInput, MoveInput, ReadInput, RevertInput, SearchInput,
+    UploadInput, WriteInput,
 };
 use rmcp::handler::server::tool::Extension;
 use rmcp::handler::server::wrapper::Parameters;
@@ -180,5 +180,25 @@ impl OpenMemoryServer {
     ) -> Result<CallToolResult, ErrorData> {
         let actor = actor::of(&parts)?;
         reply::respond(operations::upload(&self.state, actor, input).await)
+    }
+
+    #[tool(
+        name = "lint",
+        description = concat!(
+            "Check the notebook for drift before a consolidation (`dream`) pass.\n",
+            "Returns: `last_dream_at` (latest change group whose `task` starts with `dream`), `change_groups_since`, `stale_bodies` (pages where `## Timeline` grew without updating current truth or fields), `uncited_files` (uploaded files not linked from any page), `broken_links` (in-scope `[[links]]` pointing to missing targets), `orphan_pages` (pages with no inbound links) and `unindexed_folders` (top-level folders missing from `start`).\n",
+            "When consolidating, pass `task: \"dream YYYY-MM-DD\"` on every `write` or `move` so all edits form one revertible change group. Promote already-recorded timeline facts into current truth, digest uncited files, fix broken links and update `start`; flag contradictions or deletions for the owner instead of silently overwriting.\n",
+            "Examples: {}, {\"folder\":\"customers\"}, {\"since\":\"2026-12-01\"}.\n",
+            start_rule!()
+        ),
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn lint(
+        &self,
+        Extension(parts): Extension<Parts>,
+        Parameters(input): Parameters<LintInput>,
+    ) -> Result<CallToolResult, ErrorData> {
+        let actor = actor::of(&parts)?;
+        reply::respond(operations::lint(&self.state, actor, input).await)
     }
 }

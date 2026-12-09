@@ -1,4 +1,5 @@
 mod history;
+mod lint;
 mod read;
 mod relocate;
 mod revert;
@@ -7,6 +8,7 @@ mod upload;
 mod write;
 
 pub use history::{HistoryInput, HistoryOutput, VersionEntry, VersionOp};
+pub use lint::{BrokenLink, LintInput, LintOutput, StaleBody, UncitedFile};
 pub use read::{
     EntryKind, FieldRead, FileRead, FileSourceRead, FolderEntry, FolderRead, PageRead, ReadInput,
     ReadOutput, TimelineRead,

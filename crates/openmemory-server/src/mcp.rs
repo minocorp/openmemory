@@ -9,6 +9,7 @@ mod endpoint;
 mod error;
 mod instructions;
 mod operations;
+mod prompts;
 mod reply;
 mod server;
 mod tools;
