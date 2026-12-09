@@ -50,6 +50,8 @@ fn every_documented_command_parses() {
         &["history", "clients/acme"],
         &["revert", "clients/acme", "3"],
         &["changes", "--seen"],
+        &["lint"],
+        &["lint", "--since", "2026-12-01", "--folder", "clients"],
         &[
             "api",
             "/api/tree",

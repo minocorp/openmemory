@@ -56,6 +56,8 @@ pub(crate) enum Command {
         #[arg(long, help = "Mark everything listed as seen")]
         seen: bool,
     },
+    #[command(about = "Check the notebook for drift before a consolidation pass")]
+    Lint(LintArgs),
     #[command(about = "Call the REST API with your credentials")]
     Api(ApiArgs),
     #[command(about = "Print a shell completion script")]
@@ -154,6 +156,14 @@ pub(crate) enum FileCommand {
         #[arg(long, help = "Text page number, from 1")]
         page: Option<u32>,
     },
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct LintArgs {
+    #[arg(long, help = "Only inspect changes from this ISO date on (YYYY-MM-DD)")]
+    pub(crate) since: Option<String>,
+    #[arg(long, help = "Only check below this folder")]
+    pub(crate) folder: Option<String>,
 }
 
 #[derive(Debug, Args)]
