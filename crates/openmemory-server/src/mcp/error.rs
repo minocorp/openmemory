@@ -1,6 +1,7 @@
 use openmemory_ops::{BlockReason, BlockedPage, PagePathError, RevertInputError, WriteInputError};
 
 use crate::files::FilesError;
+use crate::lint::LintError;
 use crate::pages::error::{PagesError, QuoteProblem};
 use crate::search::SearchError;
 
@@ -54,6 +55,17 @@ impl From<SearchError> for ToolError {
             ),
             SearchError::Cursor => Self::rejected(
                 "Invalid `cursor`: pass the `next_cursor` of a previous result unchanged.",
+            ),
+        }
+    }
+}
+
+impl From<LintError> for ToolError {
+    fn from(error: LintError) -> Self {
+        match error {
+            LintError::Database(_) => Self::Internal(Box::new(error)),
+            LintError::Folder(_) => Self::rejected(
+                "Invalid `folder`: use a folder path such as `customers`, without a leading slash.",
             ),
         }
     }

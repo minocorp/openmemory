@@ -59,6 +59,57 @@ async fn pages_can_be_created_read_edited_and_searched(pool: PgPool) -> TestResu
 }
 
 #[sqlx::test]
+async fn lint_tool_and_dream_prompt_guide_consolidation(pool: PgPool) -> TestResult {
+    let app = App::new(pool);
+    let server = Server::start(&app).await?;
+    let (mut admin, _) = app.admin().await?;
+    let agent = full_agent(&app, &server, &mut admin, "claude-code").await?;
+
+    agent
+        .ok(
+            "write",
+            json!({"path": "start", "content": "Folders: customers\n"}),
+        )
+        .await?;
+    agent
+        .ok(
+            "write",
+            json!({"path": "customers/acme", "content": "See [[projects/missing]].\n"}),
+        )
+        .await?;
+    agent
+        .ok(
+            "write",
+            json!({"path": "customers/acme", "append_text": "Fee updated", "append_source": "call"}),
+        )
+        .await?;
+    agent
+        .ok(
+            "upload",
+            json!({"path": "notes/raw.txt", "text": "Unprocessed call notes"}),
+        )
+        .await?;
+
+    let report = agent.ok("lint", json!({})).await?;
+    assert_eq!(report["stale_bodies"][0]["path"], "customers/acme");
+    assert_eq!(report["stale_bodies"][0]["appended_entries"], 1);
+    assert_eq!(report["uncited_files"][0]["path"], "notes/raw.txt");
+    assert_eq!(report["broken_links"][0]["from_path"], "customers/acme");
+    assert_eq!(report["broken_links"][0]["target"], "projects/missing");
+    assert_eq!(report["orphan_pages"], json!(["customers/acme"]));
+
+    let prompts = agent.client.list_all_prompts().await?;
+    assert_eq!(prompts.len(), 1);
+    assert_eq!(prompts[0].name, "dream");
+    let dream = agent
+        .client
+        .get_prompt(rmcp::model::GetPromptRequestParams::new("dream"))
+        .await?;
+    assert_eq!(dream.messages.len(), 1);
+    Ok(())
+}
+
+#[sqlx::test]
 async fn timeline_lines_take_an_event_date_that_is_not_in_the_future(pool: PgPool) -> TestResult {
     let app = App::new(pool);
     let server = Server::start(&app).await?;

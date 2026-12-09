@@ -8,6 +8,7 @@ use serde_json::json;
 use crate::api::precondition::etag;
 use crate::auth::AuthError;
 use crate::files::FilesError;
+use crate::lint::LintError;
 use crate::pages::error::{PagesError, QuoteProblem};
 use crate::pages::ids::VersionNumber;
 use crate::problem::respond;
@@ -29,6 +30,8 @@ pub(crate) enum ApiError {
     Transfer(#[from] TransferError),
     #[error("tree failed")]
     Tree(#[from] TreeError),
+    #[error("lint failed")]
+    Lint(#[from] LintError),
     #[error("precondition required")]
     PreconditionRequired,
     #[error("precondition failed")]
@@ -76,6 +79,7 @@ impl ApiError {
             Self::Pages(error) | Self::Tree(TreeError::Pages(error)) => describe_pages(error),
             Self::Files(error) | Self::Tree(TreeError::Files(error)) => describe_files(error),
             Self::Search(error) => describe_search(error),
+            Self::Lint(error) => describe_lint(error),
             Self::Transfer(error) => describe_transfer(error),
             Self::PreconditionRequired => {
                 plain(StatusCode::PRECONDITION_REQUIRED, "precondition_required")
@@ -217,6 +221,13 @@ fn describe_search(error: &SearchError) -> Problem {
         SearchError::Folder(_) => invalid_input("folder"),
         SearchError::Cursor => invalid_input("cursor"),
         SearchError::Database(_) => internal(),
+    }
+}
+
+fn describe_lint(error: &LintError) -> Problem {
+    match error {
+        LintError::Folder(_) => invalid_input("folder"),
+        LintError::Database(_) => internal(),
     }
 }
 

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COUNT(*) AS \"count!\"\nFROM change_groups AS g\nWHERE ($1::timestamptz IS NULL OR g.last_at > $1)\n  AND EXISTS (\n    SELECT 1\n    FROM page_versions AS v\n    WHERE v.group_id = g.id\n      AND ($2 OR v.path = $3 OR v.path = ANY($4) OR v.path LIKE ANY($5))\n      AND ($6::text IS NULL OR v.path = $6 OR v.path LIKE $7)\n  )",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Bool",
+        "Text",
+        "TextArray",
+        "TextArray",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d10274e8f44fcb7a01d5a17ba5c2dd7114d71603ae278c65022b8dab7311b3ed"
+}

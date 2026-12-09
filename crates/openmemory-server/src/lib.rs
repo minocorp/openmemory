@@ -8,6 +8,7 @@ mod files;
 mod health;
 mod jobs;
 mod journal;
+mod lint;
 mod mcp;
 mod oauth;
 mod pages;

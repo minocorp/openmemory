@@ -32,7 +32,7 @@ fn tool<'a>(tools: &'a [Tool], name: &str) -> TestResult<&'a Tool> {
 }
 
 #[sqlx::test]
-async fn exactly_the_eight_operations_are_exposed_with_annotations(pool: PgPool) -> TestResult {
+async fn every_operation_is_exposed_with_annotations(pool: PgPool) -> TestResult {
     let app = App::new(pool);
     let server = Server::start(&app).await?;
     let (mut admin, _) = app.admin().await?;
@@ -44,7 +44,7 @@ async fn exactly_the_eight_operations_are_exposed_with_annotations(pool: PgPool)
     assert_eq!(
         names,
         [
-            "delete", "history", "move", "read", "revert", "search", "upload", "write"
+            "delete", "history", "lint", "move", "read", "revert", "search", "upload", "write"
         ]
     );
     let expectations = [
@@ -56,6 +56,7 @@ async fn exactly_the_eight_operations_are_exposed_with_annotations(pool: PgPool)
         ("move", false, Some(false)),
         ("upload", false, Some(false)),
         ("history", true, None),
+        ("lint", true, None),
     ];
     for (name, read_only, destructive) in expectations {
         let annotations = tool(&tools, name)?

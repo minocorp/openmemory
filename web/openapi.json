@@ -2007,6 +2007,71 @@
         ]
       }
     },
+    "/api/lint": {
+      "get": {
+        "tags": [
+          "lint"
+        ],
+        "operationId": "get_lint",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "description": "ISO date YYYY-MM-DD; defaults to the last dream change group",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "folder",
+            "in": "query",
+            "description": "Limit the check to this folder and below",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LintReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/oauth/consents/{reference}": {
       "get": {
         "tags": [
@@ -4212,6 +4277,21 @@
           }
         }
       },
+      "BrokenLinkView": {
+        "type": "object",
+        "required": [
+          "from_path",
+          "target"
+        ],
+        "properties": {
+          "from_path": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          }
+        }
+      },
       "ChallengeView": {
         "type": "object",
         "required": [
@@ -4956,6 +5036,61 @@
           }
         }
       },
+      "LintReport": {
+        "type": "object",
+        "required": [
+          "change_groups_since",
+          "stale_bodies",
+          "uncited_files",
+          "broken_links",
+          "orphan_pages",
+          "unindexed_folders"
+        ],
+        "properties": {
+          "broken_links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrokenLinkView"
+            }
+          },
+          "change_groups_since": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "last_dream_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "orphan_pages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "stale_bodies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaleBodyView"
+            }
+          },
+          "uncited_files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UncitedFileView"
+            }
+          },
+          "unindexed_folders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "LoggedIn": {
         "type": "object",
         "required": [
@@ -5696,6 +5831,33 @@
           }
         }
       },
+      "StaleBodyView": {
+        "type": "object",
+        "required": [
+          "path",
+          "version",
+          "appended_entries",
+          "updated_at"
+        ],
+        "properties": {
+          "appended_entries": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "path": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "StreamReady": {
         "type": "object",
         "required": [
@@ -5916,6 +6078,31 @@
             "items": {
               "$ref": "#/components/schemas/TreePage"
             }
+          }
+        }
+      },
+      "UncitedFileView": {
+        "type": "object",
+        "required": [
+          "path",
+          "mime",
+          "size",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },

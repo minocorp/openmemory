@@ -500,6 +500,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/lint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_lint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/oauth/consents/{reference}": {
         parameters: {
             query?: never;
@@ -899,6 +915,10 @@ export interface components {
             /** Format: int64 */
             wal_archive_age_seconds?: number | null;
         };
+        BrokenLinkView: {
+            from_path: string;
+            target: string;
+        };
         ChallengeView: {
             challenge: string;
             options: Record<string, unknown>;
@@ -1093,6 +1113,17 @@ export interface components {
             inviter: string;
             inviter_display_name: string;
         };
+        LintReport: {
+            broken_links: components["schemas"]["BrokenLinkView"][];
+            /** Format: int32 */
+            change_groups_since: number;
+            /** Format: date-time */
+            last_dream_at?: string | null;
+            orphan_pages: string[];
+            stale_bodies: components["schemas"]["StaleBodyView"][];
+            uncited_files: components["schemas"]["UncitedFileView"][];
+            unindexed_folders: string[];
+        };
         LoggedIn: {
             user_id: components["schemas"]["UserId"];
         };
@@ -1275,6 +1306,15 @@ export interface components {
             name: string;
             reason: components["schemas"]["SkipReason"];
         };
+        StaleBodyView: {
+            /** Format: int32 */
+            appended_entries: number;
+            path: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: int32 */
+            version: number;
+        };
         StreamReady: {
             resumed: boolean;
         };
@@ -1331,6 +1371,14 @@ export interface components {
             files: components["schemas"]["TreeFile"][];
             folders: components["schemas"]["TreeFolder"][];
             pages: components["schemas"]["TreePage"][];
+        };
+        UncitedFileView: {
+            /** Format: date-time */
+            created_at: string;
+            mime: string;
+            path: string;
+            /** Format: int64 */
+            size: number;
         };
         UploadLinkView: {
             /** Format: date-time */
@@ -2837,6 +2885,46 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_lint: {
+        parameters: {
+            query?: {
+                /** @description ISO date YYYY-MM-DD; defaults to the last dream change group */
+                since?: string;
+                /** @description Limit the check to this folder and below */
+                folder?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LintReport"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
