@@ -9,11 +9,12 @@ use url::Url;
 use crate::access::browsers::Visitor;
 use crate::access::connections::{self, NewConnection};
 use crate::access::headers::content_policy;
-use crate::access::oauth::{self, Code, redirect};
+use crate::access::oauth::{self, Code};
 use crate::access::pages::{Fields, alone, chosen_subjects, subject_choice};
 use crate::access::people;
 use crate::access::secret::Secret;
 use crate::app::App;
+use crate::config::is_loopback;
 use crate::failure::Failure;
 use crate::memory::ME;
 
@@ -104,7 +105,7 @@ fn consent(asked: &Asked, fields: &Fields, person: &str, subjects: &[String]) ->
     let url = Url::parse(&asked.redirect_uri).ok();
     let elsewhere = url
         .as_ref()
-        .filter(|url| !redirect::is_loopback(url))
+        .filter(|url| !is_loopback(url))
         .and_then(Url::host_str);
     let name: String = asked.client.name.chars().take(40).collect();
     html! {
@@ -203,7 +204,7 @@ async fn approve(
     app.run(move |app| {
         let place = Url::parse(&redirect_uri)
             .ok()
-            .filter(|url| !redirect::is_loopback(url))
+            .filter(|url| !is_loopback(url))
             .and_then(|url| url.host_str().map(str::to_owned))
             .unwrap_or_default();
         app.db().write(|tx| {

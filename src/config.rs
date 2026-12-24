@@ -127,11 +127,7 @@ pub(crate) struct PublicUrl {
 impl PublicUrl {
     pub(crate) fn parse(text: &str) -> Option<Self> {
         let url = Url::parse(text).ok()?;
-        let local = match url.host()? {
-            Host::Domain(domain) => domain == "localhost",
-            Host::Ipv4(address) => address.is_loopback(),
-            Host::Ipv6(address) => address.is_loopback(),
-        };
+        let local = is_loopback(&url);
         let bare = url.path() == "/"
             && url.query().is_none()
             && url.fragment().is_none()
@@ -153,6 +149,10 @@ impl PublicUrl {
         &self.host
     }
 
+    pub(crate) fn is_https(&self) -> bool {
+        self.origin.starts_with("https:")
+    }
+
     // Only this machine can reach it.
     pub(crate) fn is_local(&self) -> bool {
         self.local
@@ -160,6 +160,15 @@ impl PublicUrl {
 
     pub(crate) fn join(&self, path: &str) -> String {
         format!("{}{path}", self.origin)
+    }
+}
+
+pub(crate) fn is_loopback(url: &Url) -> bool {
+    match url.host() {
+        Some(Host::Domain(domain)) => domain == "localhost",
+        Some(Host::Ipv4(address)) => address.is_loopback(),
+        Some(Host::Ipv6(address)) => address.is_loopback(),
+        None => false,
     }
 }
 

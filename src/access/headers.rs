@@ -42,7 +42,7 @@ pub(crate) async fn apply(State(app): State<App>, request: Request, next: Next) 
     // With no-referrer a browser sends `Origin: null` with its own forms.
     headers.insert(REFERRER_POLICY, HeaderValue::from_static("same-origin"));
     headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
-    if app.config().public_url.origin().starts_with("https:") {
+    if app.config().public_url.is_https() {
         headers.insert(
             STRICT_TRANSPORT_SECURITY,
             HeaderValue::from_static("max-age=31536000"),
