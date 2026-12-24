@@ -4,7 +4,7 @@ use std::sync::{Mutex, PoisonError};
 use serde::Deserialize;
 
 use crate::agent::overview::{IN_FRONT, overview};
-use crate::agent::recall::{excerpt, hits, note};
+use crate::agent::recall::hits;
 use crate::agent::say::{LINE, Speaker};
 use crate::agent::words::REMINDER;
 use crate::memory::{Line, LineId};
@@ -71,7 +71,7 @@ pub(super) fn answer(
         });
         return Ok(front.text);
     }
-    let found = hits(speaker, &event.prompt, 2 * MOST_LINES)?;
+    let found = hits(speaker, &event.prompt, usize::MAX)?;
     let (news, matching) = sessions.with(&event.session_id, last, |session| {
         let mut news: Vec<&Line> = speaker
             .view
@@ -85,7 +85,8 @@ pub(super) fn answer(
         session.shown.extend(news.iter().map(|line| line.id));
         let matching: Vec<&Line> = found
             .iter()
-            .filter(|hit| hit.cover > 0.2 && !session.shown.contains(&hit.line.id))
+            .filter(|hit| !hit.line.is_note() && hit.cover > 0.2)
+            .filter(|hit| !session.shown.contains(&hit.line.id))
             .take(MOST_LINES)
             .map(|hit| hit.line)
             .collect();
@@ -102,12 +103,7 @@ pub(super) fn answer(
     if !matching.is_empty() {
         out.push("Saved lines that match this message:".to_owned());
         for line in matching {
-            out.push(if line.is_note() {
-                let text = speaker.memory.text(line)?;
-                note(line, &excerpt(&text, &event.prompt, 300))
-            } else {
-                speaker.line(line, LINE)?
-            });
+            out.push(speaker.line(line, LINE)?);
         }
     }
     out.push(REMINDER.to_owned());
