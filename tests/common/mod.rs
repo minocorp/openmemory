@@ -1,3 +1,5 @@
+#![expect(dead_code, reason = "each test program uses its own part")]
+
 use std::error::Error;
 use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};

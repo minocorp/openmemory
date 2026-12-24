@@ -83,7 +83,7 @@ docker compose pull
 docker compose up -d
 ```
 
-`compose.yml` follows the patch releases of one minor version; change the tag to move to the next. On a computer, run the install command again and restart the program.
+`compose.yml` follows the patch releases of one minor version; change the tag to move to the next. On a computer, run the install command again.
 
 ## Where things are
 
@@ -94,6 +94,7 @@ In the data folder:
 | `memory.db` (and `-wal`, `-shm`) | everything: lines, files, people, sign-ins |
 | `openmemory.env` | settings, if you wrote any |
 | `copies/` | the daily copies |
+| `openmemory.log` | the log of the program that `openmemory setup` installed on a Mac; on Linux it is `journalctl --user -u openmemory` |
 
 ## Development
 
