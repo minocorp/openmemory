@@ -47,6 +47,11 @@ CREATE VIRTUAL TABLE word USING fts5 (
 CREATE VIRTUAL TABLE vocabulary USING fts5vocab (word, 'row');
 INSERT INTO word (word, rank) VALUES ('secure-delete', 1);
 
+CREATE TABLE setting (
+  name TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE connection (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   person INTEGER NOT NULL REFERENCES person (id),

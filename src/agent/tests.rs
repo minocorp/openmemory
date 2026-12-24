@@ -13,7 +13,7 @@ struct Desk {
     db: Arc<Db>,
     mino: PersonId,
     sam: PersonId,
-    _folder: TempDir,
+    folder: TempDir,
 }
 
 impl Desk {
@@ -21,7 +21,7 @@ impl Desk {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("memory.db");
         let db = Arc::new(Db::open(&path).unwrap());
-        let memory = Memory::new(Arc::clone(&db), db::connect(&path).unwrap());
+        let memory = Memory::new(Arc::clone(&db), db::connect(&path).unwrap()).unwrap();
         let person = |name| {
             db.write(|tx| people::add(tx, name, name == "Mino"))
                 .unwrap()
@@ -31,7 +31,7 @@ impl Desk {
             sam: person("Sam"),
             agents: Agents::new(Arc::new(memory)),
             db,
-            _folder: folder,
+            folder,
         }
     }
 
@@ -287,5 +287,26 @@ fn a_memory_of_thousands_stays_within_its_room() {
             .query_row("SELECT count(*) FROM line", [], |row| row.get::<_, i64>(0))
             .unwrap(),
         300
+    );
+}
+
+#[test]
+fn a_database_without_an_index_gets_one_when_it_opens() {
+    let desk = Desk::new();
+    desk.save(desk.mino, "Acme", "contact", "Priya", &[]);
+    desk.db
+        .write(|tx| {
+            tx.execute_batch("INSERT INTO word (word) VALUES ('delete-all'); DELETE FROM setting;")
+        })
+        .unwrap();
+    assert!(
+        desk.recall(desk.mino, "who is Priya")
+            .starts_with("Nothing matches")
+    );
+    let path = desk.folder.path().join("memory.db");
+    Memory::new(Arc::clone(&desk.db), db::connect(&path).unwrap()).unwrap();
+    assert!(
+        desk.recall(desk.mino, "who is Priya")
+            .starts_with("#1 Acme")
     );
 }
