@@ -33,7 +33,7 @@ Run the same command again to update. Installed an agent later? Run `openmemory 
 | Cursor, Cline | the server in their MCP file | the agent looks it up |
 | Gemini CLI, Antigravity, OpenCode, GitHub Copilot, Devin, Zed | the server in their MCP file, two marked lines in their rules file | the agent looks it up |
 
-Each agent on each machine gets a token of its own, and you can disconnect each on the page. A file that setup changes is kept beside it as it was, ending in `.before-openmemory`. Claude Code's own memory setting is not touched.
+Each agent on each machine gets a token of its own, and you can disconnect each on the Access page. A file that setup changes is kept beside it as it was, ending in `.before-openmemory`. Claude Code's own memory setting is not touched.
 
 ## What it keeps
 
@@ -51,7 +51,7 @@ All three need the memory to be reachable at an HTTPS address. Put a reverse pro
 OPENMEMORY_PUBLIC_URL=https://memory.example.com
 ```
 
-- **Another machine.** The page gives one command to paste there. It connects that machine's agents and installs no program. The same command with `sh -s -- --remove` in place of `sh` takes them away.
+- **Another machine.** On the page under Access, "Add a machine" gives one command to paste there. It connects that machine's agents and installs no program. To take them away again, make a new command and end it with `sh -s -- --remove`.
 - **Claude, ChatGPT and other chat apps.** Add `https://memory.example.com/mcp` as a connector and approve it in the browser.
 - **Other people.** Invite them from the page. Each signs in with a passkey. Everything except `me` is shared, with names, and a connection can be limited to the subjects you tick.
 

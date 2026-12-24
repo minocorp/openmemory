@@ -48,7 +48,10 @@ pub fn connect(config: Config, address: &str, code: &str) -> anyhow::Result<()> 
         Ok(Secret::given(token))
     });
     outcome.report();
-    println!("Their memory is at {}.", address.origin());
+    println!(
+        "The agents here now use the memory at {}.",
+        address.origin()
+    );
     Ok(())
 }
 
