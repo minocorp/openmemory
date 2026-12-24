@@ -7,7 +7,6 @@ mod rules;
 mod service;
 
 use std::fmt::Write as _;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::os::unix::fs::PermissionsExt as _;
 
 use anyhow::{Context, bail};
@@ -18,6 +17,7 @@ use crate::access::secret::Secret;
 use crate::app::App;
 use crate::config::{self, Config};
 use crate::memory::PersonId;
+use crate::server::local;
 use crate::setup::agents::Agent;
 use crate::setup::files::Holds;
 use crate::setup::machine::Machine;
@@ -147,15 +147,6 @@ async fn settle(machine: &Machine, config: Config) -> anyhow::Result<Config> {
     let mut config = Config::in_folder(&machine.data)?;
     config.listen = found;
     Ok(config)
-}
-
-fn local(listen: SocketAddr) -> SocketAddr {
-    let ip = if listen.ip().is_unspecified() {
-        IpAddr::V4(Ipv4Addr::LOCALHOST)
-    } else {
-        listen.ip()
-    };
-    SocketAddr::new(ip, listen.port())
 }
 
 fn hint_path(machine: &Machine) {
