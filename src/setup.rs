@@ -51,7 +51,7 @@ pub async fn setup(config: Config) -> anyhow::Result<()> {
     let app = App::open(config)?;
     let owner = app
         .db()
-        .write(|tx| people::first_owner(tx, &machine::owner_name()))?;
+        .write(|tx| people::first_owner(tx, &people::account_name()))?;
 
     let address = local(app.config().listen);
     if keeper != Keeper::Nobody {
@@ -118,8 +118,8 @@ pub fn remove(config: Config) -> anyhow::Result<()> {
 // A connection that still works is kept, so that setting up again cuts nobody off.
 fn token(app: &App, machine: &Machine, owner: PersonId, agent: Agent) -> anyhow::Result<Secret> {
     if let Some(token) = agents::held_token(machine, agent)? {
-        let known = connections::caller(&app.db().read(), &token)?;
-        if known.is_some_and(|caller| caller.agent == agent.name()) {
+        // The page lets a connection be renamed, so only the token says whether it is alive.
+        if connections::caller(&app.db().read(), &token)?.is_some() {
             return Ok(token);
         }
     }

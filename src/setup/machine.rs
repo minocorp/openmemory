@@ -4,6 +4,8 @@ use std::process::Command;
 
 use anyhow::Context;
 
+use crate::access::people::clean_name;
+
 /// Where this person's things are on this machine.
 #[derive(Debug, Clone)]
 pub(super) struct Machine {
@@ -68,43 +70,14 @@ pub(super) fn user_id() -> anyhow::Result<String> {
     output("id", &["-u"]).context("ask for the user id")
 }
 
-pub(super) fn owner_name() -> String {
-    let full = if cfg!(target_os = "macos") {
-        output("id", &["-F"])
-    } else {
-        user_id()
-            .ok()
-            .and_then(|id| output("getent", &["passwd", &id]))
-            .and_then(|entry| full_name(&entry))
-    };
-    full.filter(|name| !name.is_empty())
-        .or_else(|| output("id", &["-un"]))
-        .unwrap_or_else(|| "me".to_owned())
-}
-
-fn full_name(passwd: &str) -> Option<String> {
-    let gecos = passwd.split(':').nth(4)?;
-    Some(gecos.split(',').next()?.trim().to_owned())
-}
-
 pub(super) fn name() -> String {
     let named = if cfg!(target_os = "macos") {
         output("scutil", &["--get", "ComputerName"])
     } else {
         output("uname", &["-n"])
     };
+    // The page shows it, and allows 40 characters.
     named
-        .filter(|name| !name.is_empty())
+        .and_then(|name| clean_name(&name.chars().take(40).collect::<String>()))
         .unwrap_or_else(|| "this machine".to_owned())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_full_name_is_the_first_part_of_the_account() {
-        let entry = "kim:x:501:20:Kim Minsu,,,:/home/kim:/bin/sh";
-        assert_eq!(full_name(entry).as_deref(), Some("Kim Minsu"));
-    }
 }

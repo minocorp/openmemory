@@ -4,10 +4,10 @@ use std::sync::Arc;
 use rusqlite::{Connection, params};
 
 use crate::clock::Moment;
-use crate::memory::line::{ChangeId, Line, LineId, NewLine};
+use crate::memory::index;
+use crate::memory::line::{ChangeId, Line, LineId, ME, NewLine, PersonId};
 use crate::memory::snapshot::Snapshot;
 use crate::memory::view::{View, Viewer};
-use crate::memory::words::tokenized;
 
 #[derive(Debug)]
 pub(crate) struct Writing<'tx> {
@@ -97,7 +97,7 @@ impl<'tx> Writing<'tx> {
                 file,
             ])?;
         let id = LineId(self.tx.last_insert_rowid());
-        index(self.tx, id)?;
+        index::add(self.tx, id)?;
         self.end(id, ends)?;
         Ok(id)
     }
@@ -143,11 +143,11 @@ impl<'tx> Writing<'tx> {
             .map(|line| line.id)
             .collect();
         for line in lines {
-            unindex(self.tx, line)?;
+            index::remove(self.tx, line)?;
             self.tx
                 .prepare_cached("UPDATE line SET subject = ?1 WHERE id = ?2")?
                 .execute(params![to, line])?;
-            index(self.tx, line)?;
+            index::add(self.tx, line)?;
         }
         self.look_again()
     }
@@ -184,39 +184,19 @@ pub(super) fn text_of(db: &Connection, line: &Line) -> rusqlite::Result<String> 
         .query_row([line.id], |row| row.get(0))
 }
 
-type Indexed = (String, String, String);
-
-fn indexed(db: &Connection, id: LineId) -> rusqlite::Result<Indexed> {
-    db.prepare_cached(
-        "SELECT subject, label, text || ' ' || ifnull(why, '') || ' ' || ifnull(filename, '')
-         FROM line
-         WHERE id = ?1",
-    )?
-    .query_row([id], |row| {
-        let part = |column| row.get::<_, String>(column).map(|text| tokenized(&text));
-        Ok((part(0)?, part(1)?, part(2)?))
-    })
-}
-
-fn index(db: &Connection, id: LineId) -> rusqlite::Result<()> {
-    let (subject, label, body) = indexed(db, id)?;
-    db.prepare_cached("INSERT INTO word (rowid, subject, label, body) VALUES (?1, ?2, ?3, ?4)")?
-        .execute(params![id, subject, label, body])?;
-    Ok(())
-}
-
-// A contentless index forgets a row only when it is given the same words again.
-fn unindex(db: &Connection, id: LineId) -> rusqlite::Result<()> {
-    let (subject, label, body) = indexed(db, id)?;
-    db.prepare_cached(
-        "INSERT INTO word (word, rowid, subject, label, body) VALUES ('delete', ?1, ?2, ?3, ?4)",
-    )?
-    .execute(params![id, subject, label, body])?;
+pub(crate) fn erase_private(db: &Connection, person: PersonId) -> rusqlite::Result<()> {
+    let lines: Vec<LineId> = db
+        .prepare_cached("SELECT id FROM line WHERE person = ?1 AND subject = ?2")?
+        .query_map(params![person, ME], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for id in lines {
+        erase(db, id)?;
+    }
     Ok(())
 }
 
 pub(super) fn erase(db: &Connection, id: LineId) -> rusqlite::Result<()> {
-    unindex(db, id)?;
+    index::remove(db, id)?;
     db.prepare_cached("DELETE FROM ending WHERE line = ?1")?
         .execute([id])?;
     db.prepare_cached("DELETE FROM line WHERE id = ?1")?

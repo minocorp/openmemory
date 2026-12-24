@@ -1,3 +1,5 @@
+use std::io::Write;
+
 use clap::{Parser, Subcommand};
 use openmemory::{App, Config};
 use tracing_subscriber::EnvFilter;
@@ -23,6 +25,11 @@ enum Command {
     Connect { address: String, code: String },
     #[command(about = "Take the service and every agent's entry away; the memory stays")]
     Remove,
+    #[command(about = "Sign in to the memory in your browser")]
+    Open {
+        #[arg(long, help = "Only print the link")]
+        print: bool,
+    },
 }
 
 #[tokio::main(worker_threads = 2)]
@@ -30,12 +37,19 @@ async fn main() -> anyhow::Result<()> {
     let config = Config::load()?;
     match Cli::parse().command {
         Command::Serve => {
-            let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into());
+            let filter =
+                EnvFilter::try_from_default_env().unwrap_or_else(|_| "warn,openmemory=info".into());
             tracing_subscriber::fmt().with_env_filter(filter).init();
             openmemory::serve(App::open(config)?).await
         }
         Command::Setup => openmemory::setup(config).await,
         Command::Connect { address, code } => openmemory::connect(config, &address, &code),
         Command::Remove => openmemory::remove(config),
+        Command::Open { print: false } => openmemory::open_page(&App::open(config)?),
+        Command::Open { print: true } => {
+            let link = openmemory::sign_in_link(&App::open(config)?)?;
+            writeln!(std::io::stdout(), "{link}")?;
+            Ok(())
+        }
     }
 }

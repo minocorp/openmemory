@@ -16,6 +16,7 @@ jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-sys
 jsonc-parser = { version = "0.34.2", features = ["cst", "serde_json"] }
 rand = { version = "0.10.4", default-features = false, features = ["std", "thread_rng"] }
 maud = { version = "0.28.0", default-features = false }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
 regex = { version = "1.13.1", default-features = false, features = ["std", "unicode"] }
 rmcp = { version = "3.17.0", default-features = false, features = ["server", "transport-streamable-http-server"] }
 rusqlite = { version = "0.44.0", features = ["bundled"] }
@@ -30,9 +31,12 @@ tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["env-filter", "fmt", "std"] }
 unicode-normalization = { version = "0.1.26", default-features = false, features = ["std"] }
 url = { version = "2.5.9", default-features = false, features = ["std"] }
+webauthn-rs = { version = "0.6.3", default-features = false, features = ["conditional-ui"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"
+tokio = { version = "1.54.1", default-features = false, features = ["io-util"] }
+webauthn-authenticator-rs = { version = "0.6.3", default-features = false, features = ["softpasskey"] }
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
 
 [profile.release]
