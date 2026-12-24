@@ -32,6 +32,16 @@ pub(crate) fn add(db: &Connection, new: &NewConnection<'_>) -> rusqlite::Result<
     Ok(token)
 }
 
+// Stub until the access builder's work is merged.
+pub(crate) fn renew(db: &Connection, new: &NewConnection<'_>) -> rusqlite::Result<Secret> {
+    db.execute(
+        "DELETE FROM connection
+         WHERE person = ?1 AND agent = ?2 AND place = ?3 AND token_hash IS NOT NULL",
+        params![new.person, new.agent, new.place],
+    )?;
+    add(db, new)
+}
+
 pub(crate) fn caller(db: &Connection, token: &Secret) -> rusqlite::Result<Option<Caller>> {
     let found = db
         .prepare_cached(

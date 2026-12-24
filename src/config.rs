@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use url::{Host, Url};
 
-const FILE: &str = "openmemory.env";
-const LISTEN: &str = "127.0.0.1:6366";
+pub(crate) const FILE: &str = "openmemory.env";
+pub(crate) const LISTEN: &str = "127.0.0.1:6366";
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ConfigError {

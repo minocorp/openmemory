@@ -53,8 +53,4 @@ if [ "$(uname -s)" = Darwin ]; then
   xattr -d com.apple.quarantine "$dir/openmemory" 2> /dev/null || true
 fi
 
-echo "openmemory installed to $dir/openmemory"
-case ":$PATH:" in
-*":$dir:"*) ;;
-*) echo "Add $dir to your PATH: export PATH=\"$dir:\$PATH\"" ;;
-esac
+"$dir/openmemory" setup

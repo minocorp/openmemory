@@ -1,0 +1,193 @@
+mod claude;
+mod codex;
+mod listed;
+
+use std::path::{Path, PathBuf};
+
+use anyhow::Context;
+
+use crate::access::secret::Secret;
+use crate::setup::files::{self, Holds};
+use crate::setup::machine::Machine;
+use crate::setup::rules::AWAY;
+use listed::{LISTED, Listed};
+
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Agent {
+    ClaudeCode,
+    Codex,
+    Listed(&'static Listed),
+}
+
+impl Agent {
+    fn all() -> impl Iterator<Item = Self> {
+        [Self::ClaudeCode, Self::Codex]
+            .into_iter()
+            .chain(LISTED.iter().map(Self::Listed))
+    }
+
+    pub(super) fn found(machine: &Machine) -> Vec<Self> {
+        Self::all()
+            .filter(|agent| match agent {
+                Self::ClaudeCode => machine.program("claude").is_some(),
+                Self::Codex => machine.program("codex").is_some() || codex::home(machine).is_dir(),
+                Self::Listed(listed) => listed.found(machine),
+            })
+            .collect()
+    }
+
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::ClaudeCode => "Claude Code",
+            Self::Codex => "Codex",
+            Self::Listed(listed) => listed.name,
+        }
+    }
+
+    fn token_file(self, machine: &Machine) -> PathBuf {
+        let name = self.name().to_lowercase().replace(' ', "-");
+        machine.data.join("tokens").join(name)
+    }
+
+    fn connect(self, machine: &Machine, endpoint: &Endpoint<'_>) -> anyhow::Result<()> {
+        match self {
+            Self::ClaudeCode => claude::connect(machine, endpoint),
+            Self::Codex => codex::connect(machine, endpoint),
+            Self::Listed(listed) => listed.connect(machine, endpoint),
+        }
+    }
+
+    fn disconnect(self, machine: &Machine) -> anyhow::Result<bool> {
+        let connected = self.token_file(machine).exists();
+        match self {
+            Self::ClaudeCode => claude::disconnect(machine),
+            Self::Codex => codex::disconnect(machine),
+            Self::Listed(listed) => listed.disconnect(machine),
+        }?;
+        Ok(connected)
+    }
+}
+
+/// The memory as one agent reaches it.
+pub(super) struct Endpoint<'a> {
+    pub(super) address: &'a str,
+    pub(super) token: &'a str,
+    // Holds the header that signs in, for the files that only point at it.
+    pub(super) token_file: &'a Path,
+}
+
+impl Endpoint<'_> {
+    fn mcp(&self) -> String {
+        format!("{}/mcp", self.address)
+    }
+
+    fn bearer(&self) -> String {
+        format!("Bearer {}", self.token)
+    }
+
+    // One line of curl: it gives up after a second, and then says that nothing can be saved.
+    fn hook(&self, header: &str) -> String {
+        format!(
+            "curl -sfm3 --connect-timeout 1 -H {header} --data-binary @- {}/hook || echo '{AWAY}'",
+            self.address
+        )
+    }
+}
+
+fn quoted(path: &Path) -> String {
+    format!("'{}'", path.display().to_string().replace('\'', r"'\''"))
+}
+
+pub(super) fn held_token(machine: &Machine, agent: Agent) -> anyhow::Result<Option<Secret>> {
+    let header = files::read(&agent.token_file(machine))?;
+    Ok(header
+        .as_deref()
+        .and_then(|header| header.trim().strip_prefix("Authorization: Bearer "))
+        .map(Secret::given))
+}
+
+#[derive(Debug, Default)]
+pub(super) struct Outcome {
+    done: Vec<&'static str>,
+    failed: Vec<String>,
+}
+
+pub(super) struct Connected(Outcome);
+
+impl Connected {
+    pub(super) fn report(&self) {
+        let Outcome { done, failed } = &self.0;
+        if done.is_empty() && failed.is_empty() {
+            println!(
+                "No agent found on this machine. Install one, then run `openmemory setup` again."
+            );
+        } else if !done.is_empty() {
+            println!("Connected: {}.", done.join(", "));
+        }
+        for failure in failed {
+            println!("Not connected: {failure}");
+        }
+        if done.contains(&"Codex") {
+            println!("Left to do: in Codex, run /hooks and trust the two openmemory hooks.");
+        }
+    }
+}
+
+pub(super) struct Disconnected(Outcome);
+
+impl Disconnected {
+    pub(super) fn report(&self) {
+        let Outcome { done, failed } = &self.0;
+        if !done.is_empty() {
+            println!("Removed from {}.", done.join(", "));
+        }
+        for failure in failed {
+            println!("Left as it was: {failure}");
+        }
+    }
+}
+
+pub(super) fn connect(
+    machine: &Machine,
+    agents: &[Agent],
+    address: &str,
+    mut token: impl FnMut(Agent) -> anyhow::Result<Secret>,
+) -> Connected {
+    let mut outcome = Outcome::default();
+    for &agent in agents {
+        let mut connect = || {
+            let token = token(agent)?;
+            let token_file = agent.token_file(machine);
+            let header = format!("Authorization: Bearer {}\n", token.expose());
+            files::write(&token_file, &header, Holds::Secret).context("keep the token")?;
+            let endpoint = Endpoint {
+                address,
+                token: token.expose(),
+                token_file: &token_file,
+            };
+            agent.connect(machine, &endpoint)
+        };
+        match connect() {
+            Ok(()) => outcome.done.push(agent.name()),
+            Err(error) => outcome.failed.push(format!("{}: {error:#}", agent.name())),
+        }
+    }
+    Connected(outcome)
+}
+
+pub(super) fn disconnect(machine: &Machine) -> Disconnected {
+    let mut outcome = Outcome::default();
+    for agent in Agent::all() {
+        match agent.disconnect(machine) {
+            Ok(true) => outcome.done.push(agent.name()),
+            Ok(false) => {}
+            Err(error) => outcome.failed.push(format!("{}: {error:#}", agent.name())),
+        }
+    }
+    if outcome.failed.is_empty()
+        && let Err(error) = files::remove_folder(&machine.data.join("tokens"))
+    {
+        outcome.failed.push(format!("{error:#}"));
+    }
+    Disconnected(outcome)
+}

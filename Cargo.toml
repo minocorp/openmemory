@@ -13,6 +13,7 @@ axum = { version = "0.8.9", default-features = false, features = ["form", "http1
 base64 = { version = "0.22.1", default-features = false, features = ["std"] }
 clap = { version = "4.6.9", default-features = false, features = ["derive", "help", "std", "usage"] }
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always", "tzdb-zoneinfo"] }
+jsonc-parser = { version = "0.34.2", features = ["cst", "serde_json"] }
 rand = { version = "0.10.4", default-features = false, features = ["std", "thread_rng"] }
 maud = { version = "0.28.0", default-features = false }
 regex = { version = "1.13.1", default-features = false, features = ["std", "unicode"] }
@@ -23,6 +24,7 @@ serde_json = { version = "1.0.157", default-features = false, features = ["std"]
 sha2 = { version = "0.11.1", default-features = false }
 thiserror = { version = "2.0.21", default-features = false }
 tokio = { version = "1.54.1", default-features = false, features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+toml_edit = "0.25.22"
 tower-http = { version = "0.7.1", default-features = false, features = ["compression-br", "compression-gzip", "timeout"] }
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["env-filter", "fmt", "std"] }
