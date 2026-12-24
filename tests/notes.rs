@@ -56,7 +56,7 @@ async fn three_hundred_notes_arrive_with_their_folders_once() -> Outcome {
         .await?;
     assert!(newer.says("1 file brought in"));
     let record = mino.get("/s?name=area0%2Ftopic0%2Fnote+0.md").await?;
-    assert!(record.says("rewritten") && record.says("1 earlier versions of the file"));
+    assert!(record.says("rewritten") && record.says("1 earlier version of the file"));
     assert!(mino.get("/?q=rewritten").await?.says("rewritten"));
     Ok(())
 }
@@ -84,7 +84,7 @@ async fn a_folder_from_the_browser_arrives_and_secrets_stay_out() -> Outcome {
         )
         .await?;
     assert!(page.says("2 files brought in"), "{}", page.body());
-    assert!(page.says("because they hold a secret") && page.says("keys.md"));
+    assert!(page.says("because it holds a secret") && page.says("keys.md"));
     assert!(page.says("picture.txt"));
     let stored = subjects(&memory)?;
     assert_eq!(

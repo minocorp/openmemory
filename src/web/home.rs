@@ -8,12 +8,10 @@ use crate::app::App;
 use crate::clock::Moment;
 use crate::failure::Failure;
 use crate::memory::{ChangeId, Line, ME, TEAM, WEB};
-use crate::told::{ENDED, date, title};
+use crate::told::{ENDED, date, title, value};
 use crate::web::news::News;
 use crate::web::page::{Frame, page};
-use crate::web::pieces::{
-    brief, changed, cut, label_of, link, plural, some_then_more, undo_button,
-};
+use crate::web::pieces::{brief, changed, label_of, link, plural, some_then_more, undo_button};
 use crate::web::{Screen, first, forgotten, screen, search};
 
 const CHANGED: (usize, usize) = (8, 30);
@@ -186,20 +184,6 @@ pub(super) fn name(subject: &str) -> Markup {
     html! { a.name href=(link(subject)) { (title(subject)) } }
 }
 
-// A note's text is on disk, and only its beginning is shown.
-pub(super) fn line_brief(screen: &Screen<'_>, line: &Line, lead: &str, actions: &Markup) -> Markup {
-    if !line.is_note() {
-        return brief(&screen.view, line, lead, crate::told::value(line), actions);
-    }
-    let text = screen.app.memory().text(line).unwrap_or_default();
-    let text = cut(&text, 300).0;
-    let words: Vec<&str> = text
-        .split(|c: char| c.is_whitespace() || c == '#' || c == '*')
-        .filter(|word| !word.is_empty())
-        .collect();
-    brief(&screen.view, line, lead, &words.join(" "), actions)
-}
-
 fn new(screen: &Screen<'_>, news: &News<'_>, headed: bool) -> Markup {
     let groups = by_subject(&news.fresh);
     let draw = |groups: &[(&str, Vec<&Line>)]| {
@@ -207,7 +191,7 @@ fn new(screen: &Screen<'_>, news: &News<'_>, headed: bool) -> Markup {
             @for (subject, lines) in groups {
                 (group(&name(subject), &html! {
                     @for &line in lines.iter().take(NEW_IN_GROUP) {
-                        (line_brief(screen, line, &label_of(line), &undo_of(news, line)))
+                        (brief(&screen.view, line, &label_of(line), value(line), &undo_of(news, line)))
                     }
                     @if lines.len() > NEW_IN_GROUP {
                         a.dim href=(link(subject)) { (lines.len() - NEW_IN_GROUP) " more" }
@@ -239,7 +223,7 @@ struct Rest<'a> {
     rules: Vec<&'a Line>,
     work: Vec<&'a Line>,
     facts: Vec<&'a Line>,
-    files: Vec<&'a Line>,
+    files: usize,
     total: usize,
 }
 
@@ -249,7 +233,7 @@ impl<'a> Rest<'a> {
             rules: Vec::new(),
             work: Vec::new(),
             facts: Vec::new(),
-            files: Vec::new(),
+            files: 0,
             total: 0,
         };
         let fresh: std::collections::HashSet<_> = news
@@ -257,16 +241,17 @@ impl<'a> Rest<'a> {
             .iter()
             .chain(&news.fresh)
             .map(|line| line.id)
-            .chain(news.files.iter().copied())
             .collect();
         for line in screen.view.holding().rev() {
             if line.text == ENDED || fresh.contains(&line.id) {
                 continue;
             }
-            rest.total += 1;
             if line.is_note() {
-                rest.files.push(line);
-            } else if matches!(line.subject.as_str(), ME | TEAM) {
+                rest.files += 1;
+                continue;
+            }
+            rest.total += 1;
+            if matches!(line.subject.as_str(), ME | TEAM) {
                 rest.rules.push(line);
             } else if line.unfinished {
                 rest.work.push(line);
@@ -288,7 +273,7 @@ impl<'a> Rest<'a> {
                         } else {
                             crate::told::capitalized(&line.label)
                         };
-                        (line_brief(screen, line, &lead, &Markup::default()))
+                        (brief(&screen.view, line, &lead, value(line), &Markup::default()))
                     }
                 }
             };
@@ -306,7 +291,7 @@ impl<'a> Rest<'a> {
                 @for (subject, lines) in groups {
                     (group(&name(subject), &html! {
                         @for &line in lines.iter().take(IN_GROUP) {
-                            (line_brief(screen, line, &label_of(line), &Markup::default()))
+                            (brief(&screen.view, line, &label_of(line), value(line), &Markup::default()))
                         }
                         @if lines.len() > IN_GROUP {
                             a.dim href=(link(subject)) { (lines.len() - IN_GROUP) " more" }
@@ -319,30 +304,23 @@ impl<'a> Rest<'a> {
         let subjects = |more: usize| {
             html! { p { a href="/all" { "Everything (" (plural(more, "more subject")) ")" } } }
         };
+        // Files are read when something asks for them, so that thousands do not crowd out the rest.
+        let files = html! {
+            @if self.files > 0 {
+                (group(&html! { b { "From files" } }, &html! {
+                    a.dim href="/all?files=true" { (plural(self.files, "file")) ", found by search" }
+                }))
+            }
+        };
         html! {
-            @if self.total > 0 {
+            @if self.total == 0 { (files) }
+            @else {
                 h2 id="rest" { (self.total) " unchanged" }
                 (short("How you want things done", &self.rules, false))
                 (short("Unfinished", &self.work, true))
                 (some_then_more(&groups, GROUPS.0, GROUPS.1, known, subjects))
-                (files(screen, &self.files))
+                (files)
             }
-        }
-    }
-}
-
-fn files(screen: &Screen<'_>, files: &[&Line]) -> Markup {
-    let shown = files.iter().take(IN_GROUP);
-    html! {
-        @if !files.is_empty() {
-            (group(&html! { b { "From files" } " " span.dim { (files.len()) } }, &html! {
-                @for &line in shown {
-                    (line_brief(screen, line, &line.subject, &Markup::default()))
-                }
-                @if files.len() > IN_GROUP {
-                    a.dim href="/all?files=true" { "All " (files.len()) " files" }
-                }
-            }))
         }
     }
 }

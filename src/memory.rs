@@ -25,7 +25,7 @@ pub(crate) use secrets::secret_in;
 use snapshot::Snapshot;
 pub(crate) use view::{Event, View, Viewer};
 pub(crate) use words::{composed, folder_name, spelled};
-pub(crate) use writing::Writing;
+pub(crate) use writing::{Writing, erase_private};
 
 const FORGOTTEN_DAYS: i64 = 30;
 

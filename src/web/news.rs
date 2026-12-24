@@ -1,7 +1,7 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use crate::clock::Moment;
-use crate::memory::{Change, ChangeId, Line, LineId, State, View};
+use crate::memory::{Change, ChangeId, Line, State, View};
 
 // What happened in the memory since a moment, as far as it still counts.
 #[derive(Default)]
@@ -9,7 +9,6 @@ pub(super) struct News<'a> {
     pub(super) changed: Vec<&'a Line>,
     pub(super) fresh: Vec<&'a Line>,
     pub(super) brought: Vec<(&'a Change, usize)>,
-    pub(super) files: HashSet<LineId>,
     pub(super) forgotten: usize,
     // How many lines each save added, for the ones that can be undone here.
     undoable: HashMap<ChangeId, usize>,
@@ -39,7 +38,6 @@ impl<'a> News<'a> {
             }
             if !notes.is_empty() {
                 news.brought.push((event.change, notes.len()));
-                news.files.extend(notes.iter().map(|line| line.id));
             }
             for &line in said.into_iter().filter(|line| line.is_now()) {
                 if view.ended(line).any(|old| old.text != line.text) {

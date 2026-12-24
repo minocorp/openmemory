@@ -22,13 +22,13 @@ pub(super) fn first(screen: &Screen<'_>) -> Result<Html<String>, Failure> {
         },
         String::clone,
     );
-    let step = |heading: String, sentence: &str| {
+    let step = |heading: String, id: &str, sentence: &str| {
         html! {
             div.step {
                 small { (heading) }
                 div.say {
-                    span { (sentence) }
-                    button type="button" data-copy=(sentence) hidden { "Copy" }
+                    span id=(id) { (sentence) }
+                    button type="button" data-copy=(id) { "Copy" }
                 }
             }
         }
@@ -37,8 +37,8 @@ pub(super) fn first(screen: &Screen<'_>) -> Result<Html<String>, Failure> {
         div.first {
             h1 { "Tell one agent." br; "The next one knows." }
             p { "One memory for all your agents, on your own machine. You can read and correct every line of it here." }
-            (step(format!("1 · Say this to {one}"), TELL))
-            (step(format!("2 · Then ask {two}"), ASK))
+            (step(format!("1 · Say this to {one}"), "tell", TELL))
+            (step(format!("2 · Then ask {two}"), "ask", ASK))
             p.dim {
                 @if agents.is_empty() {
                     "No agent is connected yet. " a href="/access" { "Connect one" }

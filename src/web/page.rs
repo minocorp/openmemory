@@ -3,18 +3,18 @@ use maud::{DOCTYPE, Html, html};
 use crate::web::assets;
 
 // The content security policy allows this sheet by its hash.
-const STYLE: &str = include_str!("style.css");
+pub(crate) const STYLE: &str = concat!(include_str!("style.css"), include_str!("access.css"));
 
 #[derive(Debug, Default)]
-pub(super) struct Frame<'a> {
-    pub(super) title: Option<&'a str>,
+pub(crate) struct Frame<'a> {
+    pub(crate) title: Option<&'a str>,
     // The search field stands in the header unless there is nothing to search yet.
-    pub(super) query: Option<&'a str>,
-    pub(super) footer: Option<Html>,
-    pub(super) script: bool,
+    pub(crate) query: Option<&'a str>,
+    pub(crate) footer: Option<Html>,
+    pub(crate) script: bool,
 }
 
-pub(super) fn page(frame: Frame<'_>, content: Html) -> axum::response::Html<String> {
+pub(crate) fn page(frame: Frame<'_>, content: Html) -> axum::response::Html<String> {
     let markup = html! {
         (DOCTYPE)
         html lang="en" {
@@ -33,7 +33,7 @@ pub(super) fn page(frame: Frame<'_>, content: Html) -> axum::response::Html<Stri
                                 aria-label="Search everything" value=(query);
                         }
                     }
-                    a.access href="/access" title="People and connections" { "Access" }
+                    a.to-access href="/access" title="Agents, people and you" { "Access" }
                 }
             }
             main { (content) }

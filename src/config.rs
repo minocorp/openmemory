@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 
 use url::{Host, Url};
 
+use crate::access::limits::Proxy;
+
 const FILE: &str = "openmemory.env";
 const LISTEN: &str = "127.0.0.1:6366";
 
@@ -17,6 +19,8 @@ pub enum ConfigError {
         "OPENMEMORY_PUBLIC_URL must be an https address, or http for localhost, without a path"
     )]
     PublicUrl,
+    #[error("OPENMEMORY_TRUSTED_PROXIES must be addresses or ranges, like 172.16.0.0/12")]
+    TrustedProxies,
 }
 
 #[derive(Clone)]
@@ -24,6 +28,7 @@ pub struct Config {
     pub(crate) data: PathBuf,
     pub(crate) listen: SocketAddr,
     pub(crate) public_url: PublicUrl,
+    pub(crate) trusted_proxies: Vec<Proxy>,
     file: HashMap<String, String>,
 }
 
@@ -48,10 +53,19 @@ impl Config {
             .map_err(|_| ConfigError::Listen)?;
         let public_url = setting(&file, "OPENMEMORY_PUBLIC_URL")
             .unwrap_or_else(|| format!("http://localhost:{}", listen.port()));
+        let trusted_proxies = setting(&file, "OPENMEMORY_TRUSTED_PROXIES")
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .filter(|entry| !entry.is_empty())
+            .map(Proxy::parse)
+            .collect::<Option<_>>()
+            .ok_or(ConfigError::TrustedProxies)?;
         Ok(Self {
             data: data.to_owned(),
             listen,
             public_url: PublicUrl::parse(&public_url).ok_or(ConfigError::PublicUrl)?,
+            trusted_proxies,
             file,
         })
     }

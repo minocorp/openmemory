@@ -14,7 +14,7 @@ async fn an_empty_memory_shows_what_to_say_and_to_whom() -> Outcome {
     assert!(page.says("When do I send invoices?"));
     assert!(page.says("Connected: Claude Code"));
     assert!(page.says("href=\"/access\""));
-    assert!(page.says("data-copy="));
+    assert!(page.says("data-copy=\"tell\""));
     let script = memory.mino.get("/app.js").await?;
     assert!(script.text().contains("data-copy"));
     Ok(())

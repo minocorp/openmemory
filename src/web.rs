@@ -8,7 +8,7 @@ mod import;
 mod leaving;
 mod lists;
 mod news;
-mod page;
+pub(crate) mod page;
 mod pieces;
 mod record;
 mod search;

@@ -10,9 +10,11 @@ mod failure;
 mod leave;
 mod memory;
 mod server;
+mod setup;
 mod told;
 mod web;
 
+pub use access::{open_page, sign_in_link};
 pub use app::App;
 pub use bring::import;
 pub use config::Config;

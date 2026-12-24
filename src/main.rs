@@ -1,3 +1,4 @@
+use std::io::Write;
 use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
@@ -23,6 +24,11 @@ enum Command {
     Import { path: PathBuf },
     #[command(about = "Write everything into one zip file")]
     Export { file: PathBuf },
+    #[command(about = "Sign in to the memory in your browser")]
+    Open {
+        #[arg(long, help = "Only print the link")]
+        print: bool,
+    },
 }
 
 #[tokio::main(worker_threads = 2)]
@@ -37,5 +43,11 @@ async fn main() -> anyhow::Result<()> {
         }
         Command::Import { path } => openmemory::import(&App::open(config)?, &path),
         Command::Export { file } => openmemory::export(&App::open(config)?, &file),
+        Command::Open { print: false } => openmemory::open_page(&App::open(config)?),
+        Command::Open { print: true } => {
+            let link = openmemory::sign_in_link(&App::open(config)?)?;
+            writeln!(std::io::stdout(), "{link}")?;
+            Ok(())
+        }
     }
 }

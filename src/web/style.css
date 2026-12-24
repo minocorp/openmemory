@@ -49,7 +49,6 @@ section{margin-top:20px}
 .by>a:not(.button),.by button,summary{font:inherit;color:var(--ink);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-decoration-color:var(--edge);text-underline-offset:3px}
 .by>a:not(.button),.by button{padding:8px 4px;margin:-8px -4px;white-space:nowrap}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
 summary{display:inline-block;font-size:13px;color:var(--dim);padding:3px 0;list-style:none}
 summary::-webkit-details-marker{display:none}
 main>details{margin-top:6px}
@@ -59,7 +58,8 @@ button.primary{background:var(--ink);border-color:var(--ink);color:var(--page)}
 button.danger,.button.danger{color:var(--danger)}
 .editor{background:var(--soft);border-radius:12px;padding:14px;margin:8px 0}
 .editor b{font-size:16px}
-.editor label,.add label{display:block;font-size:13px;color:var(--dim);margin:8px 0 10px;max-width:780px}
+.editor label,.add label,.first label,.access label{display:block;font-size:13px;color:var(--dim);margin:0 0 14px}
+.editor label,.add label{margin:8px 0 10px;max-width:780px}
 label textarea,label input{margin-top:3px;font-size:16px;color:var(--ink)}
 .choice{display:flex;gap:14px;align-items:center;margin-top:10px}
 .choice>:first-child{flex:0 0 150px}.choice button,.choice .button{width:100%;text-align:center}
@@ -71,8 +71,7 @@ pre{white-space:pre-wrap;font:inherit;margin:8px 0;max-width:780px}
 .turns{display:flex;gap:14px;align-items:center;margin-top:18px}
 .brought{display:flex;gap:18px;align-items:baseline;flex-wrap:wrap}
 .more>summary{margin-top:4px}
-.empty{margin-top:14px}
-.pick{display:block;font-weight:600}
+.first .pick{display:block;font-size:15px;font-weight:600;color:var(--ink);margin:0}
 input[type=file]{border:0;padding:6px 0;font-weight:400;font-size:14px;background:none}
 ::file-selector-button{font:inherit;font-size:13.5px;line-height:20px;color:var(--ink);background:var(--page);border:1px solid var(--edge);border-radius:7px;padding:4px 12px;margin-right:10px;cursor:pointer}
 .first .step .primary{margin-top:4px}

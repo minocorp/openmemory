@@ -9,11 +9,11 @@ use crate::app::App;
 use crate::clock::Moment;
 use crate::failure::Failure;
 use crate::memory::Line;
-use crate::told::{ENDED, title};
-use crate::web::home::{by_subject, line_brief, name, undo_of};
+use crate::told::{ENDED, title, value};
+use crate::web::home::{by_subject, name, undo_of};
 use crate::web::news::News;
 use crate::web::page::{Frame, page};
-use crate::web::pieces::{Marks, Paged, Row, changed, cut, label_of, link};
+use crate::web::pieces::{Marks, Paged, Row, brief, changed, cut, label_of, link};
 use crate::web::screen;
 
 const PER_PAGE: usize = 100;
@@ -60,7 +60,7 @@ pub(super) async fn all(
         };
         let content = html! {
             h1 { (heading) }
-            p.dim { (lines.len()) " true now" }
+            p.dim { (lines.len()) @if asked.files { " from files" } @else { " true now" } }
             @if asked.files {
                 ul.record {
                     @for &line in shown {
@@ -114,7 +114,7 @@ pub(super) async fn changes(
                 @for line in fresh {
                     div.group {
                         div { (name(&line.subject)) }
-                        div { (line_brief(&screen, line, &label_of(line), &undo_of(&news, line))) }
+                        div { (brief(&screen.view, line, &label_of(line), value(line), &undo_of(&news, line))) }
                     }
                 }
                 (paged.turns("/changes"))
