@@ -1,6 +1,2 @@
 /target
-/run
-node_modules
-/web/dist
-.env
 /.claude

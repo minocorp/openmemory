@@ -1,0 +1,101 @@
+use rusqlite::types::{Assign, FromSql, FromSqlResult, ToSql, ValueRef};
+
+use crate::clock::Moment;
+
+macro_rules! id {
+    ($name:ident) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        pub(crate) struct $name(pub(crate) i64);
+
+        impl std::fmt::Display for $name {
+            fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                self.0.fmt(formatter)
+            }
+        }
+
+        impl ToSql for $name {
+            fn to_sql(&self, column: Assign) -> rusqlite::Result<()> {
+                self.0.to_sql(column)
+            }
+        }
+
+        impl FromSql for $name {
+            fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+                i64::column_result(value).map(Self)
+            }
+        }
+    };
+}
+
+id!(LineId);
+id!(ChangeId);
+id!(PersonId);
+
+pub(crate) const ME: &str = "me";
+pub(crate) const TEAM: &str = "team";
+pub(crate) const WEB: &str = "web";
+pub(crate) const IMPORT: &str = "import";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum State {
+    Now,
+    Over,
+    Removed,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Line {
+    pub(crate) id: LineId,
+    pub(crate) subject: String,
+    pub(crate) label: String,
+    // Empty for a note: it can be large, so it stays on disk until somebody reads it.
+    pub(crate) text: String,
+    pub(crate) why: Option<String>,
+    pub(crate) unfinished: bool,
+    pub(crate) person: PersonId,
+    pub(crate) agent: String,
+    pub(crate) at: Moment,
+    pub(crate) change: ChangeId,
+    pub(crate) forgotten_by: Option<ChangeId>,
+    pub(crate) filename: Option<String>,
+    pub(crate) state: State,
+    pub(super) ended: Vec<LineId>,
+    pub(super) enders: Vec<LineId>,
+}
+
+impl Line {
+    pub(crate) fn is_note(&self) -> bool {
+        self.agent == IMPORT
+    }
+
+    pub(crate) fn is_now(&self) -> bool {
+        self.state == State::Now
+    }
+
+    pub(crate) fn ends_one(&self) -> bool {
+        self.ended.len() == 1
+    }
+
+    pub(crate) fn is_private(&self) -> bool {
+        self.subject == ME
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Change {
+    pub(crate) id: ChangeId,
+    pub(crate) person: PersonId,
+    pub(crate) agent: String,
+    pub(crate) at: Moment,
+    pub(crate) undone: bool,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct NewLine<'a> {
+    pub(crate) subject: &'a str,
+    pub(crate) label: &'a str,
+    pub(crate) text: &'a str,
+    pub(crate) why: Option<&'a str>,
+    pub(crate) unfinished: bool,
+    pub(crate) file: Option<(&'a str, &'a [u8])>,
+}
