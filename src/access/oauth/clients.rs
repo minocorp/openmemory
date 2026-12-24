@@ -114,18 +114,8 @@ pub(crate) async fn register(
         redirect_uris: request.redirect_uris,
     };
     let kept = client.clone();
-    app.run(move |app| {
-        app.db().write(|tx| {
-            // Anybody may register, so what nobody ever approved does not stay.
-            tx.execute(
-                "DELETE FROM client WHERE made_at < ?1
-                 AND id NOT IN (SELECT client FROM connection WHERE client IS NOT NULL)",
-                [Moment::days_ago(UNUSED_DAYS)],
-            )?;
-            store(tx, &kept)
-        })
-    })
-    .await?;
+    app.run(move |app| app.db().write(|tx| store(tx, &kept)))
+        .await?;
     let body = json!({
         "client_id": client.id,
         "client_name": client.name,
@@ -135,6 +125,16 @@ pub(crate) async fn register(
         "response_types": ["code"],
     });
     Ok((StatusCode::CREATED, Json(body)).into_response())
+}
+
+// Anybody may register, so what nobody ever approved does not stay.
+pub(super) fn remove_unused(db: &Connection) -> rusqlite::Result<()> {
+    db.execute(
+        "DELETE FROM client WHERE made_at < ?1
+         AND id NOT IN (SELECT client FROM connection WHERE client IS NOT NULL)",
+        [Moment::days_ago(UNUSED_DAYS)],
+    )?;
+    Ok(())
 }
 
 fn validate(request: &Registration) -> Result<(), Code> {

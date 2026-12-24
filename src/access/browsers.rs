@@ -23,15 +23,19 @@ pub(crate) struct Visitor {
 
 pub(crate) fn sign_in(db: &Connection, person: PersonId) -> rusqlite::Result<Secret> {
     let token = Secret::new();
-    db.execute(
-        "DELETE FROM browser WHERE used_at <= ?1",
-        [Moment::days_ago(DAYS)],
-    )?;
     db.prepare_cached(
         "INSERT INTO browser (token_hash, person, made_at, used_at) VALUES (?1, ?2, ?3, ?3)",
     )?
     .execute(params![token.hash(), person, Moment::now()])?;
     Ok(token)
+}
+
+pub(super) fn remove_expired(db: &Connection) -> rusqlite::Result<()> {
+    db.execute(
+        "DELETE FROM browser WHERE used_at <= ?1",
+        [Moment::days_ago(DAYS)],
+    )?;
+    Ok(())
 }
 
 pub(crate) fn sign_out(app: &App, db: &Connection, headers: &HeaderMap) -> rusqlite::Result<()> {

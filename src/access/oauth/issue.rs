@@ -20,6 +20,18 @@ pub(super) struct Issued {
     refresh_token: String,
 }
 
+// A used code stays a day after it ran out, so that a second use of it is still seen.
+pub(super) fn remove_expired(db: &Connection) -> rusqlite::Result<()> {
+    db.execute(
+        "DELETE FROM code WHERE expires_at < ?1",
+        [Moment::days_ago(1)],
+    )?;
+    let now = Moment::now();
+    db.execute("DELETE FROM access_token WHERE expires_at <= ?1", [now])?;
+    db.execute("DELETE FROM refresh_token WHERE expires_at <= ?1", [now])?;
+    Ok(())
+}
+
 pub(crate) fn issue_code(
     db: &Connection,
     connection: i64,
@@ -27,10 +39,6 @@ pub(crate) fn issue_code(
     challenge: &str,
 ) -> rusqlite::Result<Secret> {
     let code = Secret::new();
-    db.execute(
-        "DELETE FROM code WHERE expires_at < ?1",
-        [Moment::days_ago(1)],
-    )?;
     db.execute(
         "INSERT INTO code (hash, connection, redirect_uri, challenge, expires_at)
          VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -63,8 +71,6 @@ pub(super) fn issue(
     refresh: &Secret,
 ) -> rusqlite::Result<Issued> {
     let now = Moment::now();
-    db.execute("DELETE FROM access_token WHERE expires_at <= ?1", [now])?;
-    db.execute("DELETE FROM refresh_token WHERE expires_at <= ?1", [now])?;
     let access = Secret::new();
     db.execute(
         "INSERT INTO access_token (hash, connection, expires_at) VALUES (?1, ?2, ?3)",

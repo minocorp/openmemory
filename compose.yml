@@ -1,0 +1,11 @@
+# A server for more than one computer. docs/operations.md says what goes into openmemory.env.
+services:
+  openmemory:
+    image: ghcr.io/minocorp/openmemory:0.7
+    restart: unless-stopped
+    ports: ["127.0.0.1:6366:6366"]
+    env_file: openmemory.env
+    volumes: ["data:/data"]
+
+volumes:
+  data:

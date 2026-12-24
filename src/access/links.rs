@@ -37,18 +37,20 @@ pub(crate) fn url(config: &Config, token: &Secret) -> String {
     config.public_url.join(&format!("/link/{}", token.expose()))
 }
 
+pub(super) fn remove_expired(db: &Connection) -> rusqlite::Result<()> {
+    db.execute("DELETE FROM link WHERE expires_at <= ?1", [Moment::now()])?;
+    Ok(())
+}
+
 pub(crate) fn make(db: &Connection, purpose: Purpose) -> rusqlite::Result<Secret> {
     let token = Secret::new();
     let (kind, person) = purpose.parts();
-    db.execute(
-        "DELETE FROM link WHERE expires_at <= ?1 OR (purpose = 'sign-in' AND person = ?2)",
-        params![
-            Moment::now(),
-            matches!(purpose, Purpose::SignIn(_))
-                .then_some(person)
-                .flatten()
-        ],
-    )?;
+    if let Purpose::SignIn(person) = purpose {
+        db.execute(
+            "DELETE FROM link WHERE purpose = 'sign-in' AND person = ?1",
+            [person],
+        )?;
+    }
     db.execute(
         "INSERT INTO link (hash, purpose, person, expires_at) VALUES (?1, ?2, ?3, ?4)",
         params![

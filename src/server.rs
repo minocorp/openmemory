@@ -1,4 +1,5 @@
-use std::net::SocketAddr;
+use std::io::{Read, Write};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
 use std::time::Duration;
 
 use anyhow::Context;
@@ -11,6 +12,7 @@ use axum::routing::{any, get, post};
 use axum::{Json, Router};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
+use tokio::sync::oneshot;
 use tower_http::compression::CompressionLayer;
 use tower_http::compression::predicate::{DefaultPredicate, NotForContentType, Predicate};
 use tower_http::timeout::TimeoutLayer;
@@ -18,6 +20,8 @@ use tower_http::timeout::TimeoutLayer;
 use crate::access;
 use crate::agent::{self, Caller, Event};
 use crate::app::App;
+use crate::config::Config;
+use crate::copies;
 use crate::failure::Failure;
 use crate::web;
 
@@ -75,7 +79,36 @@ async fn hook(
 async fn health(State(app): State<App>) -> Result<Response, Failure> {
     app.run(|app| app.db().read().query_row("SELECT 1", [], |_| Ok(())))
         .await?;
-    Ok(Response::new(Body::from("ok")))
+    // Failing copies are told, but they are no reason to restart the server.
+    let body = match copies::warning(app.config()) {
+        Some(warning) => format!("ok\n{warning}"),
+        None => "ok".to_owned(),
+    };
+    Ok(Response::new(Body::from(body)))
+}
+
+// The image has no shell, so the program asks itself.
+pub fn healthy(config: &Config) -> anyhow::Result<()> {
+    let mut address = config.listen;
+    if address.ip().is_unspecified() {
+        address.set_ip(if address.is_ipv4() {
+            Ipv4Addr::LOCALHOST.into()
+        } else {
+            Ipv6Addr::LOCALHOST.into()
+        });
+    }
+    let limit = Duration::from_secs(3);
+    let mut server = TcpStream::connect_timeout(&address, limit)
+        .with_context(|| format!("nothing answers on {address}"))?;
+    server.set_read_timeout(Some(limit))?;
+    server.write_all(b"GET /healthz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")?;
+    let mut answer = String::new();
+    server.read_to_string(&mut answer)?;
+    anyhow::ensure!(
+        answer.starts_with("HTTP/1.1 200"),
+        "it does not answer well"
+    );
+    Ok(())
 }
 
 pub async fn serve(app: App) -> anyhow::Result<()> {
@@ -84,6 +117,9 @@ pub async fn serve(app: App) -> anyhow::Result<()> {
         .await
         .with_context(|| format!("listen on {listen}"))?;
     let mut stop = signal(SignalKind::terminate()).context("wait for the stop signal")?;
+    let place = copies::Place::configured(app.config())?;
+    let (stopping, stopped) = oneshot::channel();
+    let copies = tokio::spawn(copies::run(app.clone(), place, stopped));
     tracing::info!(%listen, "serving");
     if let Some(link) = app
         .db()
@@ -101,5 +137,7 @@ pub async fn serve(app: App) -> anyhow::Result<()> {
             }
         })
         .await
-        .context("serve")
+        .context("serve")?;
+    let _ = stopping.send(());
+    copies.await.context("finish the copies")
 }

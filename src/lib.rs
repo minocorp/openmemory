@@ -18,6 +18,7 @@ pub use access::{open_page, sign_in_link};
 pub use app::App;
 pub use bring::import;
 pub use config::Config;
+pub use copies::restore;
 pub use leave::export;
-pub use server::{router, serve};
+pub use server::{healthy, router, serve};
 pub use setup::{connect, connect_script, remove, setup};

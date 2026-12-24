@@ -19,6 +19,11 @@ pub(crate) use clients::{Client, resolve, stored};
 pub(crate) use fetch::Fetcher;
 pub(crate) use issue::issue_code;
 
+pub(super) fn remove_expired(db: &rusqlite::Connection) -> rusqlite::Result<()> {
+    issue::remove_expired(db)?;
+    clients::remove_unused(db)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Code {
     InvalidRequest,

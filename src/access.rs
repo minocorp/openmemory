@@ -47,6 +47,13 @@ pub(crate) fn endpoints() -> Router<App> {
     oauth::router().merge(machine::router())
 }
 
+// Everything that reads these rows checks their date; this only clears them away.
+pub(crate) fn remove_expired(db: &Connection) -> rusqlite::Result<()> {
+    browsers::remove_expired(db)?;
+    links::remove_expired(db)?;
+    oauth::remove_expired(db)
+}
+
 pub(crate) fn first_link(config: &Config, db: &Connection) -> rusqlite::Result<Option<String>> {
     if people::any(db)? {
         return Ok(None);
