@@ -108,12 +108,7 @@ pub(crate) fn bring(
 }
 
 pub fn import(app: &App, path: &Path) -> anyhow::Result<()> {
-    let person = people::owner(&app.db().read())?
-        .context("nobody owns this memory yet; run `openmemory open` first")?;
-    let viewer = Viewer {
-        person,
-        limits: None,
-    };
+    let viewer = people::owner_viewer(&app.db().read())?;
     let brought = if path.is_dir() {
         let notes = folder(path).with_context(|| format!("read {}", path.display()))?;
         bring(app.memory(), &viewer, notes)?
