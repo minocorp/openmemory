@@ -18,7 +18,7 @@ struct Tokens {
     tokens: HashMap<String, String>,
 }
 
-pub fn connect_script(origin: &str, code: &str) -> String {
+pub(crate) fn connect_script(origin: &str, code: &str) -> String {
     let code: String = code
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
@@ -46,7 +46,7 @@ pub fn connect(config: Config, address: &str, code: &str) -> anyhow::Result<()> 
             .with_context(|| format!("the server gave no token for {}", agent.name()))?;
         Ok(Secret::given(token))
     });
-    outcome.report();
+    outcome.report_connected();
     println!(
         "The agents here now use the memory at {}.",
         address.origin()

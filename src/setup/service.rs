@@ -12,6 +12,8 @@ use crate::setup::machine::{Machine, output, run, user_id};
 mod launchd;
 mod systemd;
 
+pub(super) use systemd::lingers;
+
 const PATIENCE: Duration = Duration::from_secs(20);
 const STEP: Duration = Duration::from_millis(100);
 const MOST_PORTS: u16 = 50;
@@ -99,10 +101,6 @@ fn taken(address: SocketAddr) -> bool {
         .into_iter()
         .any(|ip| TcpStream::connect_timeout(&SocketAddr::new(ip, address.port()), STEP).is_ok());
     answers || TcpListener::bind(address).is_err()
-}
-
-pub(super) fn lingers() -> bool {
-    systemd::lingers()
 }
 
 pub(super) async fn answering(address: SocketAddr) -> bool {

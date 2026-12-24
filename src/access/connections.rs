@@ -28,12 +28,6 @@ pub(crate) struct Listed {
     pub(crate) used_at: Option<Moment>,
 }
 
-pub(crate) fn add(db: &Connection, new: &NewConnection<'_>) -> rusqlite::Result<Secret> {
-    let token = Secret::new();
-    insert(db, new, Some(&token.hash()), None)?;
-    Ok(token)
-}
-
 // One agent on one machine has one fixed token, so connecting again does not pile up.
 pub(crate) fn renew(db: &Connection, new: &NewConnection<'_>) -> rusqlite::Result<Secret> {
     let old: Vec<i64> = db
@@ -48,7 +42,8 @@ pub(crate) fn renew(db: &Connection, new: &NewConnection<'_>) -> rusqlite::Resul
         limits = limits.or(limits_of(db, id)?);
         db.execute("DELETE FROM connection WHERE id = ?1", [id])?;
     }
-    let token = add(db, new)?;
+    let token = Secret::new();
+    insert(db, new, Some(&token.hash()), None)?;
     limit(db, new.person, db.last_insert_rowid(), limits.as_deref())?;
     Ok(token)
 }

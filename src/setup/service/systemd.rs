@@ -47,7 +47,7 @@ pub(super) fn start(machine: &Machine, program: &Path) -> anyhow::Result<()> {
     call(&["restart", UNIT])
 }
 
-pub(super) fn lingers() -> bool {
+pub(in crate::setup) fn lingers() -> bool {
     let Ok(user) = user_id() else {
         return false;
     };

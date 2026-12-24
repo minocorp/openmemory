@@ -23,7 +23,8 @@ use crate::setup::files::Holds;
 use crate::setup::machine::Machine;
 use crate::setup::service::Keeper;
 
-pub use remote::{connect, connect_script};
+pub use remote::connect;
+pub(crate) use remote::connect_script;
 
 const BY_HAND: &str = "There is no systemd here: run `openmemory serve` when this machine starts.";
 const FIRST: &str =
@@ -80,7 +81,7 @@ pub async fn setup(config: Config) -> anyhow::Result<()> {
         ),
         Keeper::Nobody => println!("{BY_HAND}"),
     }
-    outcome.report();
+    outcome.report_connected();
     println!("{FIRST}");
     println!("{THEN}");
     println!("Your memory is in {}.", machine.data.display());
@@ -100,7 +101,7 @@ pub fn remove(config: Config) -> anyhow::Result<()> {
     if served {
         println!("The service is stopped and removed.");
     }
-    outcome.report();
+    outcome.report_removed();
     let memory = machine.data.join("memory.db");
     if memory.exists() {
         println!("Your memory is still here, untouched: {}", memory.display());
