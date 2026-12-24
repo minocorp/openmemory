@@ -50,7 +50,7 @@ pub(super) fn remove(path: &Path) -> anyhow::Result<()> {
 }
 
 pub(super) fn pack(from: &Path, to: &Path) -> anyhow::Result<()> {
-    let mut packed = GzEncoder::new(BufWriter::new(File::create(to)?), Compression::default());
+    let mut packed = GzEncoder::new(BufWriter::new(File::create(to)?), Compression::fast());
     std::io::copy(&mut File::open(from)?, &mut packed)?;
     packed.finish()?.flush()?;
     Ok(())

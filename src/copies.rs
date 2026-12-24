@@ -29,6 +29,8 @@ const FAILING: &str = "failing-since";
 const LOOK: Duration = Duration::from_secs(1);
 const SHORTEST_GAP: Duration = Duration::from_secs(5);
 const LONGEST_GAP: Duration = Duration::from_secs(25);
+// `latest` holds a change at most this long after it, as far as the line allows.
+const WITHIN: Duration = Duration::from_secs(30);
 const LAST_SEND: Duration = Duration::from_secs(8);
 
 pub(crate) fn warning(config: &Config) -> Option<String> {
@@ -96,7 +98,7 @@ pub(crate) async fn run(app: App, place: Option<Place>, mut stop: Receiver<()>) 
                 }
                 (changed, due, failures) = (false, false, 0);
                 let _ = std::fs::remove_file(marker(&data));
-                wait = Instant::now() + (started.elapsed() * 4).clamp(SHORTEST_GAP, LONGEST_GAP);
+                wait = Instant::now() + gap_after(started.elapsed());
             }
             Err(error) => {
                 if failures == 0 {
@@ -116,6 +118,13 @@ pub(crate) async fn run(app: App, place: Option<Place>, mut stop: Receiver<()>) 
         sleep_until(wait.min(Instant::now() + SHORTEST_GAP)).await;
         let _ = timeout(LAST_SEND, copy(&app, place.as_ref())).await;
     }
+}
+
+// A change just missed waits for the rest of one copy, the gap and another copy.
+fn gap_after(copy: Duration) -> Duration {
+    (copy * 4)
+        .clamp(SHORTEST_GAP, LONGEST_GAP)
+        .min(WITHIN.saturating_sub(copy * 2))
 }
 
 // The S3 client repeats every cause in the one above it, so the first and the last are enough.
@@ -222,6 +231,13 @@ mod tests {
         assert!(!expired(today()));
         assert!(!expired(ago(KEPT_DAYS - 1)));
         assert!(expired(ago(KEPT_DAYS)));
+    }
+
+    #[test]
+    fn a_slow_copy_leaves_less_time_before_the_next() {
+        assert_eq!(gap_after(Duration::from_millis(50)), SHORTEST_GAP);
+        assert_eq!(gap_after(Duration::from_secs(5)), Duration::from_secs(20));
+        assert_eq!(gap_after(Duration::from_secs(20)), Duration::ZERO);
     }
 
     #[test]
