@@ -167,7 +167,7 @@ pub(super) async fn decide(
         let name = fields
             .get("name")
             .and_then(people::clean_name)
-            .ok_or(Failure::Refused("a name is 1 to 40 characters"))?;
+            .ok_or(people::BAD_NAME)?;
         let limits = chosen_subjects(&fields)?;
         let code = approve(&app, &visitor, &asked, name, limits).await?;
         ("code", code.expose().to_owned())

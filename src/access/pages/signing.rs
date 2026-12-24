@@ -242,8 +242,7 @@ pub(super) async fn start_join(
         let passkeys = &app.access().passkeys;
         match links::find(&db, &link)? {
             Some(Purpose::Owner | Purpose::Invitation) => {
-                let name = people::clean_name(&name)
-                    .ok_or(Failure::Refused("a name is 1 to 40 characters"))?;
+                let name = people::clean_name(&name).ok_or(people::BAD_NAME)?;
                 let handle = people::new_handle();
                 let registrant = Registrant::Join {
                     link,
