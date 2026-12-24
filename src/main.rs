@@ -20,6 +20,12 @@ struct Cli {
 enum Command {
     #[command(about = "Run the memory in this terminal")]
     Serve,
+    #[command(about = "Keep the memory on this machine and connect its agents")]
+    Setup,
+    #[command(about = "Connect this machine's agents to a memory on another one")]
+    Connect { address: String, code: String },
+    #[command(about = "Take the service and every agent's entry away; the memory stays")]
+    Remove,
     #[command(about = "Bring in the Markdown and text files of a folder or a zip file")]
     Import { path: PathBuf },
     #[command(about = "Write everything into one zip file")]
@@ -41,6 +47,9 @@ async fn main() -> anyhow::Result<()> {
             tracing_subscriber::fmt().with_env_filter(filter).init();
             openmemory::serve(App::open(config)?).await
         }
+        Command::Setup => openmemory::setup(config).await,
+        Command::Connect { address, code } => openmemory::connect(config, &address, &code),
+        Command::Remove => openmemory::remove(config),
         Command::Import { path } => openmemory::import(&App::open(config)?, &path),
         Command::Export { file } => openmemory::export(&App::open(config)?, &file),
         Command::Open { print: false } => openmemory::open_page(&App::open(config)?),

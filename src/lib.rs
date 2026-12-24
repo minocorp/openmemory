@@ -20,3 +20,4 @@ pub use bring::import;
 pub use config::Config;
 pub use leave::export;
 pub use server::{router, serve};
+pub use setup::{connect, connect_script, remove, setup};

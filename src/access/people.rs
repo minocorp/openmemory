@@ -96,20 +96,17 @@ pub(crate) fn clean_name(text: &str) -> Option<String> {
 }
 
 pub(crate) fn account_name() -> String {
-    // `id -F` is the full name on a Mac; elsewhere it fails and the login name has to do.
-    let full = Command::new("id")
-        .arg("-F")
-        .output()
-        .ok()
-        .filter(|out| out.status.success())
-        .and_then(|out| String::from_utf8(out.stdout).ok());
-    full.into_iter()
-        .chain(
-            ["USER", "LOGNAME"]
-                .iter()
-                .filter_map(|name| std::env::var(name).ok()),
-        )
-        .find_map(|name| clean_name(&name))
+    let id = |flag: &str| {
+        let out = Command::new("id").arg(flag).output().ok()?;
+        out.status
+            .success()
+            .then(|| String::from_utf8(out.stdout).ok())?
+    };
+    // `-F` is the full name on a Mac; elsewhere it fails and the login name has to do.
+    id("-F")
+        .as_deref()
+        .and_then(clean_name)
+        .or_else(|| clean_name(&id("-un")?))
         .unwrap_or_else(|| "Me".to_owned())
 }
 
