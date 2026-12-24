@@ -1,4 +1,6 @@
 // The rest of what home cuts short.
+use std::collections::HashSet;
+
 use axum::extract::{Query, State};
 use axum::response::Html;
 use maud::html;
@@ -9,13 +11,14 @@ use crate::app::App;
 use crate::clock::Moment;
 use crate::failure::Failure;
 use crate::memory::Line;
-use crate::told::{ENDED, title, value};
-use crate::web::changed::changed;
-use crate::web::home::{by_subject, name, undo_of};
+use crate::memory::{ME, TEAM};
+use crate::told::{ENDED, title};
+use crate::web::home::{by_subject, changed_rows, group, name, new_rows};
 use crate::web::long::Paged;
 use crate::web::news::News;
 use crate::web::page::{Frame, page};
-use crate::web::pieces::{Marks, Row, brief, cut, label_of, link};
+use crate::web::pieces::{cut, fact, label_of, link, said};
+use crate::web::rest::counted;
 use crate::web::screen;
 
 const PER_PAGE: usize = 100;
@@ -64,15 +67,22 @@ pub(super) async fn all(
         });
         let paged = Paged::new(lines.len(), PER_PAGE, asked.page);
         let shown = paged.of(&lines);
-        let marks = Marks::default();
         let (heading, address) = if asked.files {
             ("From files", "/all?files=true")
         } else {
             ("Everything", "/all")
         };
+        let things: HashSet<&str> = lines
+            .iter()
+            .map(|line| line.subject.as_str())
+            .filter(|&subject| !matches!(subject, ME | TEAM))
+            .collect();
         let content = html! {
             h1 { (heading) }
-            p.dim { (lines.len()) @if asked.files { " from files" } @else { " true now" } }
+            p.dim {
+                @if asked.files { (lines.len()) " from files" }
+                @else { (counted(lines.len(), things.len())) }
+            }
             @if asked.files {
                 ul.record {
                     @for &line in shown {
@@ -86,10 +96,15 @@ pub(super) async fn all(
                     }
                 }
             } @else {
-                @for (subject, lines) in by_subject(shown) {
-                    section {
-                        h2 { a href=(link(subject)) { (title(subject)) } }
-                        ul { @for line in lines { (Row::of(line, &marks).show(&screen.view)) } }
+                div.known {
+                    @for (subject, lines) in by_subject(shown) {
+                        (group(&name(subject), &html! {
+                            @for line in lines {
+                                @let lead = html! { b { (label_of(line)) } };
+                                @let source = said(&screen.view, line);
+                                (fact(&screen.view, line, &lead, &source, false, &maud::Html::default()))
+                            }
+                        }))
                     }
                 }
             }
@@ -117,17 +132,16 @@ pub(super) async fn changes(
         let content = html! {
             div.home {
                 h1 { "Changed and new" }
-                p.dim { (lines.len()) " since your last visit" }
-                @if !olds.is_empty() {
-                    ul.changed {
-                        @for line in olds { (changed(&screen.view, line, &undo_of(&news, line))) }
-                    }
+                p.dim {
+                    (lines.len())
+                    @if since.is_some() { " since your last visit" } @else { " in the last 30 days" }
                 }
-                @for line in fresh {
-                    div.group {
-                        div { (name(&line.subject)) }
-                        div { (brief(&screen.view, line, &label_of(line), value(line), &undo_of(&news, line))) }
-                    }
+                @if !olds.is_empty() {
+                    div.changed { (changed_rows(&screen, &news, &olds)) }
+                }
+                @if !fresh.is_empty() {
+                    h2.added { "New" }
+                    (new_rows(&screen, &news, &fresh))
                 }
                 (paged.turns("/changes"))
             }

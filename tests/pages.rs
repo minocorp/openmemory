@@ -99,8 +99,11 @@ async fn a_first_visit_lists_what_is_known_in_full_with_its_source() -> Outcome 
     let home = mino.get("/").await?;
     assert!(home.says("What your agents know"), "{}", home.body());
     assert!(home.says(long));
+    assert!(home.says("1 fact about 1 thing"));
     assert!(home.says("Claude Code, "));
-    assert!(home.says("aria-label=\"Undo: Nine Lanterns harp pedal marks\""));
+    assert!(home.says("aria-label=\"Change harp pedal marks\""));
+    let changes = mino.get("/changes").await?;
+    assert!(changes.says("aria-label=\"Undo: Nine Lanterns harp pedal marks\""));
     Ok(())
 }
 

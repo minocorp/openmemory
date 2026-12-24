@@ -33,8 +33,15 @@ section{margin-top:20px}
 .now{position:relative;padding-left:28px}.now::before{content:"→";position:absolute;left:0;font-size:18px;line-height:25px;color:var(--dim)}
 .now p{font-size:18px;line-height:25px;margin-bottom:4px}
 .now b{font-weight:650}
-.added .now::before{content:none}.tag{display:none}
-.group{padding:7px 0}.group a.name::after{content:" ›";color:var(--dim);font-weight:400}.group .name,.group>div>b{display:inline-block;padding:4px 0}
+.fact{display:grid;grid-template-columns:170px minmax(0,1fr) auto;grid-template-areas:"lead body by";gap:0 20px;align-items:baseline;padding:4px 0}
+.head{display:contents}.lead{grid-area:lead}.lead b{font-weight:600}.label{color:var(--dim);font-size:13px}
+.body{grid-area:body;min-width:0}.body p{white-space:pre-line}.body .was{color:var(--dim);font-size:14px}
+.fact .by{grid-area:by;flex:none;justify-content:flex-end}
+.known .lead .label{display:block;line-height:19px}
+.fresh>.fact{grid-template-columns:210px minmax(0,1fr) auto;gap:0 28px;padding:10px 0;border-bottom:1px solid var(--rule)}.fresh .label{display:block}
+.home h2.added{margin-top:16px}
+.known{margin-top:18px;border-top:1px solid var(--rule)}
+.group{padding:7px 0}.group>div:first-child a.name::after{content:" ›";color:var(--dim);font-weight:400}.group .name,.group>div>b{display:inline-block;padding:4px 0}
 .brief summary{display:grid;grid-template-columns:170px minmax(0,1fr) 210px;grid-template-areas:"label text said";align-items:baseline;gap:0 20px;font-size:15px;color:var(--ink);text-decoration:none;padding:4px 0}
 .brief b{grid-area:label;font-weight:600}
 .text{grid-area:text;white-space:pre-line;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}.brief[open] .text{display:block}
@@ -95,8 +102,10 @@ main,footer{padding-left:14px;padding-right:14px}main{padding-top:10px}
 h1{font-size:23px}
 section{margin-top:14px}
 .changed{margin:10px -14px 0;padding:0 14px;border-radius:0}
-.change,.group{display:block}.change{padding:7px 0 6px}.change .dim{display:inline;margin-left:6px}
-.old{font-size:14px;margin:0}.now p{font-size:16px;line-height:22px;margin-bottom:1px}.now::before{line-height:22px}.added .old{display:none}.added .now{padding:0}.tag{display:inline}
+.change,.group{display:block}.change{padding:5px 0 4px}.change .by,.fresh .by{line-height:18px}.change .dim{display:inline;margin-left:6px}
+.old{font-size:14px;margin:0}.now p{font-size:16px;line-height:22px;margin-bottom:1px}.now::before{line-height:22px}
+.fact{display:block;padding:5px 0}.fresh>.fact{display:flex;flex-direction:column;padding:5px 0 4px}.fresh .head{display:contents}.fresh .lead{order:1}.fresh .body{order:2}.fresh .by{order:3}.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 12px}.fresh .label{display:inline;margin-left:4px}.known .lead{flex:1 1 140px;min-width:0}.known .by{margin-left:auto}.fresh .fact .by{justify-content:flex-start}
+.body p{line-height:1.38}.home h2.added{margin-top:6px;font-size:15px;padding-bottom:2px}.fresh .body p{line-height:20px}
 .brief summary{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"label said" "text text";gap:1px 12px;padding:6px 0}.text{-webkit-line-clamp:4;font-size:16px;line-height:1.4}
 .brief>p,.brief>div,.brief>a{margin-left:0}
 .row{padding:6px 0;line-height:1.4}.row>div:first-child{flex-basis:100%}

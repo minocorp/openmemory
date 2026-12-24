@@ -8,6 +8,7 @@ use crate::told::{capitalized, date, told, value};
 
 const LONG_TEXT: usize = 2000;
 pub(super) const LONG_BRIEF: usize = 600;
+const WAS: usize = 200;
 
 pub(super) fn link(subject: &str) -> String {
     let name: String = byte_serialize(subject.as_bytes()).collect();
@@ -188,17 +189,47 @@ pub(super) fn reason(line: &Line) -> Html {
 }
 
 // Who said it, to what, and when, in the few words that fit beside a line.
-fn said(view: &View, line: &Line) -> String {
-    let agent = match line.agent.as_str() {
+pub(super) fn said(view: &View, line: &Line) -> String {
+    let agent = match &*line.agent {
         IMPORT => "File",
         WEB => "This page",
         agent => agent,
     };
     let at = date(line.at);
-    if line.person == view.person() || line.agent == IMPORT {
+    if line.person == view.person() || &*line.agent == IMPORT {
         format!("{agent}, {at}")
     } else {
         format!("{}, {agent}, {at}", capitalized(view.name_of(line.person)))
+    }
+}
+
+// A line in full beside its source; `was` adds what it replaced.
+pub(super) fn fact(
+    view: &View,
+    line: &Line,
+    lead: &Html,
+    source: &str,
+    was: bool,
+    actions: &Html,
+) -> Html {
+    let (shown, long) = cut(value(line), LONG_BRIEF);
+    html! {
+        div.fact {
+            div.head {
+                div.lead { (lead) }
+                div.by { span { (source) } (actions) (change_link(line, None)) }
+            }
+            div.body {
+                p { (shown) @if long { "… " a href={ (link(&line.subject)) "#l" (line.id) } { "Read all" } } }
+                @if was {
+                    @for old in view.ended(line).filter(|old| old.text != line.text) {
+                        @let (start, long) = cut(&old.text, WAS);
+                        p.was { "Was: " (start) @if long { "…" } }
+                    }
+                }
+                (file_link(line))
+            }
+        }
     }
 }
 
