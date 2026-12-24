@@ -275,7 +275,8 @@ fn note_names(notes: &[&Line]) -> String {
         older => format!(", and {older} more"),
     };
     format!(
-        "\n\nNotes from files (recall to read): {}{more}",
+        "\n\n{} notes from files are in this memory too. Before you answer a question about this user's work, or say you do not know, call recall with its words in Korean and English. The latest: {}{more}",
+        notes.len(),
         names.join(", ")
     )
 }

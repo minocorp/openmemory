@@ -11,6 +11,8 @@ use crate::memory::{Line, LineId};
 
 const MOST_SESSIONS: usize = 500;
 const MOST_LINES: usize = 5;
+// By name only: a large folder of notes must not crowd out what somebody said.
+const MOST_NOTES: usize = 3;
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct Event {
@@ -72,7 +74,7 @@ pub(super) fn answer(
         return Ok(front.text);
     }
     let found = hits(speaker, &event.prompt, usize::MAX)?;
-    let (news, matching) = sessions.with(&event.session_id, last, |session| {
+    let (news, matching, notes) = sessions.with(&event.session_id, last, |session| {
         let mut news: Vec<&Line> = speaker
             .view
             .holding()
@@ -91,8 +93,16 @@ pub(super) fn answer(
             .take(MOST_LINES)
             .map(|hit| hit.line)
             .collect();
-        session.shown.extend(matching.iter().map(|line| line.id));
-        (news, matching)
+        let notes: Vec<&Line> = found
+            .iter()
+            .filter(|hit| hit.line.is_note() && hit.cover >= 0.5)
+            .filter(|hit| !session.shown.contains(&hit.line.id))
+            .take(MOST_NOTES)
+            .map(|hit| hit.line)
+            .collect();
+        let shown = matching.iter().chain(&notes);
+        session.shown.extend(shown.map(|line| line.id));
+        (news, matching, notes)
     });
     let mut out = Vec::new();
     if !news.is_empty() {
@@ -105,6 +115,12 @@ pub(super) fn answer(
         out.push("Saved lines that match this message:".to_owned());
         for line in matching {
             out.push(speaker.line(line, LINE)?);
+        }
+    }
+    if !notes.is_empty() {
+        out.push("Notes in memory that may answer this message (call recall with the #number to read one):".to_owned());
+        for note in notes {
+            out.push(format!("#{} {}", note.id, note.subject));
         }
     }
     out.push(REMINDER.to_owned());
