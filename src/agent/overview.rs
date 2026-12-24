@@ -243,21 +243,21 @@ fn names_of(missing: &[&Line], room: usize) -> String {
 
 pub(super) fn names(lines: &[&Line], room: usize) -> String {
     let subjects = subjects(lines);
-    let (mut names, mut named) = (String::new(), 0);
+    let (mut list, mut named) = (String::new(), 0);
     for subject in &subjects {
-        if tokens(&names) + tokens(subject) > room {
+        if tokens(&list) + tokens(subject) > room {
             break;
         }
         if named > 0 {
-            names += ", ";
+            list += ", ";
         }
-        names += subject;
+        list += subject;
         named += 1;
     }
     if named < subjects.len() {
-        let _ = write!(names, ", and {} more", subjects.len() - named);
+        let _ = write!(list, ", and {} more", subjects.len() - named);
     }
-    names
+    list
 }
 
 fn note_names(notes: &[&Line]) -> String {

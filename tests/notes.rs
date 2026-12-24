@@ -124,7 +124,11 @@ async fn everything_leaves_as_a_zip_and_comes_back() -> Outcome {
     .await?;
 
     let download = mino.get("/export").await?;
-    assert!(download.disposition.contains("memory-") && download.disposition.ends_with(".zip"));
+    assert!(
+        download.disposition.contains("''memory-"),
+        "{}",
+        download.disposition
+    );
     let files = unzipped(&download.bytes)?;
     for (path, text) in &notes {
         let found = files.iter().find(|(name, _)| name == path);

@@ -265,7 +265,10 @@ async fn erased_lines_leave_no_bytes_behind() -> Outcome {
         [],
         |row| row.get(0),
     )?;
-    assert!(!memory.bytes_hold("Quibbleworth")?.is_empty());
+    assert_ne!(
+        memory.bytes_hold("Quibbleworth")?,
+        Vec::<std::path::PathBuf>::new()
+    );
 
     let ask = mino.get(&format!("/erase?id={id}")).await?;
     assert!(ask.says("Erase for good?") && ask.says("2 lines"));

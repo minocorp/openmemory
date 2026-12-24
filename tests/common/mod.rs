@@ -14,25 +14,25 @@ use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 use tower::ServiceExt;
 
-pub type Outcome = Result<(), Box<dyn Error>>;
+pub(crate) type Outcome = Result<(), Box<dyn Error>>;
 
 const ORIGIN: &str = "http://localhost:6366";
 const BOUNDARY: &str = "----openmemory-test";
 
-pub struct Page {
-    pub status: StatusCode,
-    pub location: String,
-    pub disposition: String,
-    pub bytes: Vec<u8>,
+pub(crate) struct Page {
+    pub(crate) status: StatusCode,
+    pub(crate) location: String,
+    pub(crate) disposition: String,
+    pub(crate) bytes: Vec<u8>,
 }
 
 impl Page {
-    pub fn text(&self) -> String {
+    pub(crate) fn text(&self) -> String {
         String::from_utf8_lossy(&self.bytes).into_owned()
     }
 
     // What the page holds besides its style sheet.
-    pub fn body(&self) -> String {
+    pub(crate) fn body(&self) -> String {
         let text = self.text();
         match text.split_once("</style>") {
             Some((_, body)) => body.to_owned(),
@@ -40,28 +40,28 @@ impl Page {
         }
     }
 
-    pub fn says(&self, words: &str) -> bool {
+    pub(crate) fn says(&self, words: &str) -> bool {
         self.body().contains(words)
     }
 }
 
-pub enum Part<'a> {
+pub(crate) enum Part<'a> {
     Text(&'a str, &'a str),
     File(&'a str, &'a str, &'a [u8]),
 }
 
 // One person in one browser, with one connected agent.
 #[derive(Clone)]
-pub struct Person {
+pub(crate) struct Person {
     cookie: String,
     token: String,
     router: Router,
 }
 
-pub struct Memory {
-    pub app: App,
-    pub folder: TempDir,
-    pub mino: Person,
+pub(crate) struct Memory {
+    pub(crate) app: App,
+    pub(crate) folder: TempDir,
+    pub(crate) mino: Person,
 }
 
 fn hashed(secret: &str) -> String {
@@ -69,14 +69,14 @@ fn hashed(secret: &str) -> String {
 }
 
 impl Memory {
-    pub fn new() -> Result<Self, Box<dyn Error>> {
+    pub(crate) fn new() -> Result<Self, Box<dyn Error>> {
         let folder = tempfile::tempdir()?;
         let app = App::open(Config::in_folder(folder.path())?)?;
         let mino = Self::enter(&app, folder.path(), "mino", true)?;
         Ok(Self { app, folder, mino })
     }
 
-    pub fn database(&self) -> Result<Connection, rusqlite::Error> {
+    pub(crate) fn database(&self) -> Result<Connection, rusqlite::Error> {
         Connection::open(self.folder.path().join("memory.db"))
     }
 
@@ -105,12 +105,12 @@ impl Memory {
         })
     }
 
-    pub fn another(&self, name: &str) -> Result<Person, Box<dyn Error>> {
+    pub(crate) fn another(&self, name: &str) -> Result<Person, Box<dyn Error>> {
         Self::enter(&self.app, self.folder.path(), name, false)
     }
 
     // Every byte of every file in the data folder.
-    pub fn bytes_hold(&self, words: &str) -> Result<Vec<PathBuf>, Box<dyn Error>> {
+    pub(crate) fn bytes_hold(&self, words: &str) -> Result<Vec<PathBuf>, Box<dyn Error>> {
         let mut found = Vec::new();
         let mut folders = vec![self.folder.path().to_owned()];
         while let Some(folder) = folders.pop() {
@@ -149,7 +149,7 @@ impl Person {
         })
     }
 
-    pub async fn get(&self, path: &str) -> Result<Page, Box<dyn Error>> {
+    pub(crate) async fn get(&self, path: &str) -> Result<Page, Box<dyn Error>> {
         let request = Request::get(path)
             .header(header::COOKIE, format!("openmemory={}", self.cookie))
             .body(Body::empty())?;
@@ -171,11 +171,15 @@ impl Person {
         self.send(request).await
     }
 
-    pub async fn post(&self, path: &str, fields: &[(&str, &str)]) -> Result<Page, Box<dyn Error>> {
+    pub(crate) async fn post(
+        &self,
+        path: &str,
+        fields: &[(&str, &str)],
+    ) -> Result<Page, Box<dyn Error>> {
         self.post_from(ORIGIN, path, fields).await
     }
 
-    pub async fn post_from(
+    pub(crate) async fn post_from(
         &self,
         origin: &str,
         path: &str,
@@ -188,7 +192,11 @@ impl Person {
         self.post_as(path, kind, body.into_bytes(), origin).await
     }
 
-    pub async fn upload(&self, path: &str, parts: &[Part<'_>]) -> Result<Page, Box<dyn Error>> {
+    pub(crate) async fn upload(
+        &self,
+        path: &str,
+        parts: &[Part<'_>],
+    ) -> Result<Page, Box<dyn Error>> {
         let mut body = Vec::new();
         for part in parts {
             write!(body, "--{BOUNDARY}\r\nContent-Disposition: form-data; ")?;
@@ -226,7 +234,7 @@ impl Person {
     }
 
     // One save of the agent, and the numbers it gave the lines.
-    pub async fn says(&self, lines: Value) -> Result<Vec<i64>, Box<dyn Error>> {
+    pub(crate) async fn says(&self, lines: Value) -> Result<Vec<i64>, Box<dyn Error>> {
         let answer = self.call("remember", json!({ "lines": lines })).await?;
         answer
             .lines()
@@ -235,7 +243,7 @@ impl Person {
             .collect()
     }
 
-    pub async fn told(
+    pub(crate) async fn told(
         &self,
         subject: &str,
         label: &str,
@@ -247,12 +255,12 @@ impl Person {
         ids.first().copied().ok_or_else(|| "not saved".into())
     }
 
-    pub async fn forgets(&self, id: i64) -> Result<String, Box<dyn Error>> {
+    pub(crate) async fn forgets(&self, id: i64) -> Result<String, Box<dyn Error>> {
         self.call("forget", json!({"ids": [id]})).await
     }
 }
 
-pub fn zip_of(files: &[(&str, &str)]) -> Result<Vec<u8>, Box<dyn Error>> {
+pub(crate) fn zip_of(files: &[(&str, &str)]) -> Result<Vec<u8>, Box<dyn Error>> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for (name, content) in files {
         zip.start_file(*name, zip::write::SimpleFileOptions::default())?;
@@ -261,7 +269,9 @@ pub fn zip_of(files: &[(&str, &str)]) -> Result<Vec<u8>, Box<dyn Error>> {
     Ok(zip.finish()?.into_inner())
 }
 
-pub fn unzipped(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, Box<dyn Error>> {
+pub(crate) type Files = Vec<(String, Vec<u8>)>;
+
+pub(crate) fn unzipped(bytes: &[u8]) -> Result<Files, Box<dyn Error>> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes))?;
     let mut files = Vec::new();
     for place in 0..archive.len() {

@@ -85,15 +85,15 @@ pub(super) fn tokenized(text: &str) -> String {
     grams.join(" ")
 }
 
-pub(super) fn near(a: &str, b: &str) -> bool {
-    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+pub(super) fn near(one: &str, other: &str) -> bool {
+    let (a, b): (Vec<char>, Vec<char>) = (one.chars().collect(), other.chars().collect());
     if a.len().abs_diff(b.len()) > 1 {
         return false;
     }
     let same = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
     let (a, b) = (a.get(same..).unwrap_or(&[]), b.get(same..).unwrap_or(&[]));
     let (a1, b1) = (a.get(1..).unwrap_or(&[]), b.get(1..).unwrap_or(&[]));
-    let swapped = matches!((a, b), ([x, y, rest_a @ ..], [p, q, rest_b @ ..]) if x == q && y == p && rest_a == rest_b);
+    let swapped = matches!((a, b), ([first, second, rest_a @ ..], [third, fourth, rest_b @ ..]) if first == fourth && second == third && rest_a == rest_b);
     a1 == b1 || a == b1 || a1 == b || swapped
 }
 
