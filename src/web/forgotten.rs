@@ -10,7 +10,7 @@ use crate::memory::{Event, State as Holding, View};
 use crate::told::{date, title, value};
 use crate::web::long::Paged;
 use crate::web::page::{Frame, page};
-use crate::web::pieces::cut;
+use crate::web::pieces::{cut, undo_button};
 use crate::web::screen;
 
 const PER_PAGE: usize = 50;
@@ -67,10 +67,7 @@ pub(super) async fn show(
                             small { "Forgotten by " (event.change.agent) ", " (date(event.change.at)) }
                         }
                         @if view.may_toggle(event.change.id) {
-                            form method="post" action="/undo" {
-                                input type="hidden" name="change" value=(event.change.id);
-                                button { "Restore" }
-                            }
+                            (undo_button(event.change.id, "Restore", "what was forgotten"))
                         }
                     }
                 }

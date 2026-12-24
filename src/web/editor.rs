@@ -7,7 +7,7 @@ use crate::memory::{Line, ME, TEAM};
 use crate::told::date;
 use crate::web::Screen;
 use crate::web::long::fold;
-use crate::web::pieces::{cut, file_link, link};
+use crate::web::pieces::{cut, encoded, file_link, link};
 
 const NOTE_SHOWN: usize = 20_000;
 
@@ -138,8 +138,7 @@ pub(super) fn tools(
                 details {
                     summary { "Erase everything here" }
                     div.line {
-                        @let name: String = url::form_urlencoded::byte_serialize(subject.as_bytes()).collect();
-                        a.button.danger href={ "/erase?subject=" (name) } { "Erase…" }
+                        a.button.danger href={ "/erase?subject=" (encoded(subject)) } { "Erase…" }
                     }
                 }
             }

@@ -7,8 +7,9 @@ use crate::access::browsers::Visitor;
 use crate::app::App;
 use crate::copies;
 use crate::failure::Failure;
-use crate::memory::{LineId, View, WEB};
+use crate::memory::{LineId, View};
 use crate::told::title;
+use crate::web::actions::write;
 use crate::web::page::{Frame, page};
 use crate::web::pieces::{link, plural};
 use crate::web::screen;
@@ -100,9 +101,9 @@ pub(super) async fn erase(
     Form(asked): Form<Asked>,
 ) -> Result<Response, Failure> {
     screen(app, visitor, move |screen| {
-        let gone = screen.app.memory().write(&screen.viewer, WEB, |writing| {
+        let gone = write(&screen, |writing| {
             let Some(doomed) = doomed(writing.view(), &asked) else {
-                return Ok::<_, rusqlite::Error>(None);
+                return Ok(None);
             };
             writing.erase(&doomed.lines)?;
             Ok(Some(doomed.name))
