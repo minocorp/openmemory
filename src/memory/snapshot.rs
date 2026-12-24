@@ -11,6 +11,7 @@ pub(crate) struct Snapshot {
     lines: Vec<Line>,
     changes: Vec<Change>,
     people: HashMap<PersonId, String>,
+    identity: String,
 }
 
 impl Snapshot {
@@ -21,8 +22,12 @@ impl Snapshot {
             lines: Vec::new(),
             changes: changes(db, &mut agents)?,
             people: people(db)?,
+            identity: db.query_row("SELECT id FROM identity", [], |row| row.get(0))?,
         };
-        now.lines = lines(db, earlier, &mut agents)?;
+        // After a restore the same number is another line.
+        let nothing = Self::default();
+        let same = earlier.identity == now.identity;
+        now.lines = lines(db, if same { earlier } else { &nothing }, &mut agents)?;
         for place in 0..now.lines.len() {
             let removed = now.lines.get(place).is_some_and(|line| {
                 now.is_undone(line.change) || line.forgotten_by.is_some_and(|by| !now.is_undone(by))
@@ -31,10 +36,52 @@ impl Snapshot {
                 line.state = State::Removed;
             }
         }
-        for (old, by) in endings(db)? {
+        let endings = endings(db)?;
+        for &(old, by) in &endings {
+            now.end(old, by);
+        }
+        for (old, by) in now.passed_on(&endings) {
             now.end(old, by);
         }
         Ok(now)
+    }
+
+    // An undone line lets go of what it ended, unless a line that stands has ended it since: then
+    // that one has ended both.
+    fn passed_on(&self, endings: &[(LineId, LineId)]) -> Vec<(LineId, LineId)> {
+        let let_go = |by: LineId| {
+            self.line(by)
+                .is_some_and(|line| self.is_undone(line.change))
+        };
+        let released: Vec<(LineId, LineId)> = endings
+            .iter()
+            .filter(|(_, by)| let_go(*by))
+            .copied()
+            .collect();
+        if released.is_empty() {
+            return released;
+        }
+        let mut by_line: HashMap<LineId, Vec<LineId>> = HashMap::new();
+        for &(old, by) in endings {
+            by_line.entry(old).or_default().push(by);
+        }
+        let mut out = Vec::new();
+        for (old, by) in released {
+            let (mut queue, mut seen) = (vec![by], HashSet::from([by]));
+            while let Some(undone) = queue.pop() {
+                for &later in by_line.get(&undone).into_iter().flatten() {
+                    if !seen.insert(later) {
+                        continue;
+                    }
+                    if let_go(later) {
+                        queue.push(later);
+                    } else if !endings.contains(&(old, later)) && !out.contains(&(old, later)) {
+                        out.push((old, later));
+                    }
+                }
+            }
+        }
+        out
     }
 
     fn end(&mut self, old: LineId, by: LineId) {

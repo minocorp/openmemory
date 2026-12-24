@@ -33,7 +33,7 @@ impl<'a> News<'a> {
                 .iter()
                 .filter(|line| line.state != State::Removed);
             let (notes, said): (Vec<&&Line>, Vec<&&Line>) = added.partition(|line| line.is_note());
-            if view.may_toggle(event.change.id) {
+            if view.may_turn(event.change.id) {
                 news.undoable.insert(event.change.id, said.len());
             }
             if !notes.is_empty() {

@@ -6,7 +6,8 @@ use crate::access::browsers::Visitor;
 use crate::app::App;
 use crate::failure::Failure;
 use crate::memory::{
-    Attached, ChangeId, Line, LineId, ME, NewLine, TEAM, WEB, Writing, composed, secret_in, spelled,
+    Attached, ChangeId, Line, LineId, ME, NewLine, TEAM, Turn, WEB, Writing, composed, secret_in,
+    spelled,
 };
 use crate::told::ENDED;
 use crate::web::pieces::link;
@@ -20,6 +21,8 @@ pub(super) fn typed(text: &str) -> String {
 #[derive(Debug, Deserialize)]
 pub(super) struct Undo {
     change: i64,
+    // Sent by "Put it back". A second press of either asks for the same again.
+    back: Option<String>,
 }
 
 pub(super) async fn undo(
@@ -28,8 +31,13 @@ pub(super) async fn undo(
     Form(form): Form<Undo>,
 ) -> Result<Redirect, Failure> {
     let change = ChangeId(form.change);
+    let to = if form.back.is_some() {
+        Turn::Standing
+    } else {
+        Turn::Undone
+    };
     screen(app, visitor, move |screen| {
-        let done = write(&screen, |writing| writing.toggle(change))?;
+        let done = write(&screen, |writing| writing.turn(change, to))?;
         if done {
             Ok(Redirect::to(&format!("/?done={change}")))
         } else {
@@ -71,20 +79,18 @@ pub(super) async fn fix(
 ) -> Result<Response, Failure> {
     screen(app, visitor, move |screen| {
         let id = LineId(form.id);
-        let Some(line) = screen.view.get(id).filter(|line| line.is_now()) else {
-            return Ok(Redirect::to("/").into_response());
-        };
+        let line = screen.view.get(id).ok_or(Failure::NotFound)?;
         let (text, why) = (typed(&form.text), typed(&form.why));
         if let Some(secret) = secret_in(&format!("{}: {text}\n{why}", line.label)) {
             let problem = format!("Not saved: this looks like {secret}.");
             return Ok(record::refused(&screen, &line.subject, &problem)?.into_response());
         }
-        write(&screen, |writing| {
+        let still_there = write(&screen, |writing| {
             let Some(old) = standing(writing, id) else {
-                return Ok(());
+                return Ok(false);
             };
             if text.is_empty() || (text == old.text && why == old.why.as_deref().unwrap_or("")) {
-                return Ok(());
+                return Ok(true);
             }
             let new = NewLine {
                 subject: &old.subject,
@@ -94,8 +100,15 @@ pub(super) async fn fix(
                 unfinished: old.unfinished,
                 file: old.filename.is_some().then_some(Attached::From(&old)),
             };
-            writing.add(&new, &[id]).map(drop)
+            writing.add(&new, &[id]).map(|_| true)
         })?;
+        if !still_there {
+            let problem = format!(
+                "Not saved: “{}” changed while you were writing. You wrote: {text}",
+                line.label
+            );
+            return Ok(record::refused(&screen, &line.subject, &problem)?.into_response());
+        }
         Ok(Redirect::to(&link(&line.subject)).into_response())
     })
     .await
@@ -116,10 +129,14 @@ pub(super) async fn end(
         let subject = write(&screen, |writing| {
             let (subject, label, olds) = match (form.id, &form.subject) {
                 (Some(id), _) => {
-                    let Some(line) = standing(writing, LineId(id)) else {
+                    let Some(line) = writing.view().get(LineId(id)).cloned() else {
                         return Ok(None);
                     };
-                    (line.subject.clone(), line.label.clone(), vec![line.id])
+                    let olds: Vec<LineId> = standing(writing, line.id)
+                        .map(|line| line.id)
+                        .into_iter()
+                        .collect();
+                    (line.subject.clone(), line.label.clone(), olds)
                 }
                 (None, Some(subject)) => {
                     let olds = writing

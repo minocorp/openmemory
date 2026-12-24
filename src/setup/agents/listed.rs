@@ -231,6 +231,7 @@ mod tests {
             let machine = Machine {
                 home: folder.path().to_owned(),
                 data: folder.path().join(".openmemory"),
+                variable: |_| None,
             };
             let token_file = machine.data.join("tokens/agent");
             connect(listed, &machine, &token_file);
@@ -256,6 +257,7 @@ mod tests {
         let machine = Machine {
             home: folder.path().to_owned(),
             data: folder.path().join(".openmemory"),
+            variable: |_| None,
         };
         std::fs::create_dir_all(folder.path().join(".claude")).unwrap();
         std::fs::write(folder.path().join(".claude/CLAUDE.md"), "mine").unwrap();

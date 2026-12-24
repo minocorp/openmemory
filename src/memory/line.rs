@@ -90,10 +90,6 @@ impl Line {
         self.state == State::Now
     }
 
-    pub(crate) fn ends_one(&self) -> bool {
-        self.ended.len() == 1
-    }
-
     pub(crate) fn is_private(&self) -> bool {
         self.subject == ME
     }

@@ -426,3 +426,29 @@ fn what_is_erased_leaves_latest_soon_and_the_dated_copies_after_fourteen_days() 
     });
     assert!(s3.names().contains(&dated(13)));
 }
+
+#[test]
+fn an_old_machine_that_wakes_up_does_not_send_over_the_restored_one() {
+    let (place, settings) = folder_place();
+    let mut old = Machine::running(settings.clone());
+    old.save("from the old machine");
+    wait("the copy", || latest_in(&place).is_some());
+    old.kill();
+    let mut new = Machine::new(settings.clone());
+    new.restore(&[]).unwrap();
+    new.start();
+    new.save("from the new machine");
+    wait("the copy", || {
+        texts_in(latest_in(&place).as_deref()).len() == 2
+    });
+    new.kill();
+
+    old.start();
+    old.save("said to the old machine");
+    std::thread::sleep(Duration::from_secs(8));
+    old.kill();
+    assert_eq!(
+        texts_in(latest_in(&place).as_deref()),
+        ["from the old machine", "from the new machine"]
+    );
+}

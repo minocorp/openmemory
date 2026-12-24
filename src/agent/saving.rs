@@ -1,6 +1,6 @@
 use std::fmt::Write;
 
-use serde_json::Value;
+use serde_json::{Number, Value};
 
 use crate::agent::say::flat;
 use crate::memory::{
@@ -26,13 +26,23 @@ fn field(item: &Value, name: &str) -> String {
     }
 }
 
+// Some models write a whole number as 12.0.
+fn whole(number: &Number) -> Option<LineId> {
+    let text = number.to_string();
+    text.strip_suffix(".0")
+        .unwrap_or(&text)
+        .parse()
+        .ok()
+        .map(LineId)
+}
+
 pub(super) fn numbers(value: Option<&Value>) -> Vec<LineId> {
     match value {
         Some(Value::Array(values)) => values
             .iter()
             .flat_map(|value| numbers(Some(value)))
             .collect(),
-        Some(Value::Number(number)) => number.as_i64().map(LineId).into_iter().collect(),
+        Some(Value::Number(number)) => whole(number).into_iter().collect(),
         Some(Value::String(text)) => text
             .split(|c: char| !c.is_ascii_digit())
             .filter_map(|part| part.parse().ok())
@@ -108,7 +118,7 @@ fn save(writing: &mut Writing<'_>, item: &Item) -> rusqlite::Result<String> {
     // What ends a private line stays private, and leaves shared ones alone.
     let (private, shared): (Vec<&Line>, Vec<&Line>) =
         ending.into_iter().partition(|line| line.is_private());
-    let (ending, kept) = if private.is_empty() {
+    let (ending, kept) = if private.is_empty() && spelled(&item.subject) != ME {
         (shared, private)
     } else {
         (private, shared)
@@ -120,20 +130,27 @@ fn save(writing: &mut Writing<'_>, item: &Item) -> rusqlite::Result<String> {
             view.limits().unwrap_or_default().join(", ")
         ));
     }
-    let twin = view.holding().find(|line| {
+    let same = view.holding().find(|line| {
         line.person == view.person()
             && line.subject == subject
             && spelled(&line.label) == spelled(&item.label)
             && line.text == item.text
     });
-    let ending: Vec<&Line> = ending
-        .into_iter()
-        .filter(|line| twin.is_none_or(|twin| twin.id != line.id))
-        .collect();
-    let olds: Vec<LineId> = ending.iter().map(|line| line.id).collect();
-    let id = if let Some(twin) = twin {
-        writing.end_with(twin.id, &olds)?;
-        twin.id
+    let named = |line: &Line| ending.iter().any(|old| old.id == line.id);
+    let known = same.filter(|line| {
+        let finishes = line.unfinished && !item.unfinished && named(line);
+        let stops = item.unfinished && !line.unfinished;
+        let explains = !item.why.is_empty() && line.why.as_ref() != Some(&item.why);
+        let ends_others = ending.iter().any(|old| old.id != line.id);
+        !(finishes || stops || explains || ends_others)
+    });
+    let mut ending = ending.clone();
+    if let Some(line) = same.filter(|line| known.is_none() && !named(line)) {
+        ending.push(line);
+    }
+    let (done, id) = if let Some(line) = known {
+        ending.clear();
+        ("Saved already as", line.id)
     } else {
         let line = NewLine {
             subject: &subject,
@@ -143,12 +160,8 @@ fn save(writing: &mut Writing<'_>, item: &Item) -> rusqlite::Result<String> {
             unfinished: item.unfinished,
             file: None,
         };
-        writing.add(&line, &olds)?
-    };
-    let done = if twin.is_some() {
-        "Saved already as"
-    } else {
-        "Saved"
+        let olds: Vec<LineId> = ending.iter().map(|line| line.id).collect();
+        ("Saved", writing.add(&line, &olds)?)
     };
     let mut out = format!(
         "{done} #{id} {subject} · {}: {}",
@@ -204,7 +217,7 @@ fn named<'a>(view: &'a View, replaces: &[LineId]) -> Result<Vec<&'a Line>, LineI
             vec![old]
         } else {
             let mut later = view.successors(old);
-            later.retain(|line| line.ends_one());
+            later.retain(|line| view.carries_on(line));
             later
         };
         for line in later {
@@ -241,7 +254,7 @@ pub(super) fn forget(writing: &mut Writing<'_>, ids: &[LineId]) -> rusqlite::Res
             continue;
         };
         let line = match view.successors(line).as_slice() {
-            [later] if later.ends_one() => *later,
+            [later] if view.carries_on(later) => *later,
             _ => line,
         };
         let all: Vec<LineId> = view

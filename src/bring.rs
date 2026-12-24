@@ -1,6 +1,6 @@
 mod sources;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
 use std::path::Path;
 
@@ -13,17 +13,40 @@ use crate::memory::{ChangeId, IMPORT, LineId, Memory, NewLine, Viewer, composed,
 pub(crate) use sources::{Spool, folder, zipped};
 
 pub(crate) const NOTE_BYTES: u64 = 5 * 1024 * 1024;
+const PRIVATE_FILE: &str = "me.md";
 
 // The content of one file, or nothing if it is too large to be a note.
 pub(crate) type Entry = io::Result<(String, Option<Vec<u8>>)>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Reason {
+    Secret,
+    NotText,
+    Private,
+}
+
+impl Reason {
+    pub(crate) fn why(self) -> &'static str {
+        match self {
+            Self::Secret => "a secret inside",
+            Self::NotText => "not text, or larger than 5 MB",
+            Self::Private => "private lines of a memory, and notes are shared",
+        }
+    }
+}
 
 #[derive(Debug, Default)]
 pub(crate) struct Brought {
     pub(crate) stored: usize,
     pub(crate) unchanged: usize,
-    pub(crate) secrets: Vec<String>,
-    pub(crate) unreadable: Vec<String>,
+    pub(crate) left_out: BTreeMap<Reason, Vec<String>>,
     pub(crate) change: Option<ChangeId>,
+}
+
+impl Brought {
+    fn leave(&mut self, path: String, reason: Reason) {
+        self.left_out.entry(reason).or_default().push(path);
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -78,12 +101,17 @@ pub(crate) fn bring(
             if !is_note_name(&path) || !taken.insert(path.clone()) || !view.may_write(&path) {
                 continue;
             }
+            // What "Download everything" writes for the lines on "me".
+            if path == PRIVATE_FILE {
+                out.leave(path, Reason::Private);
+                continue;
+            }
             let Some(Ok(body)) = content.map(String::from_utf8) else {
-                out.unreadable.push(path);
+                out.leave(path, Reason::NotText);
                 continue;
             };
             if secret_in(&format!("{path}\n{body}")).is_some() {
-                out.secrets.push(path);
+                out.leave(path, Reason::Secret);
                 continue;
             }
             let old = before.get(path.as_str()).and_then(|&id| view.get(id));
@@ -127,11 +155,10 @@ pub fn import(app: &App, path: &Path) -> anyhow::Result<()> {
         "{} brought in, {} already here.",
         brought.stored, brought.unchanged
     );
-    for path in &brought.secrets {
-        println!("Left out because it holds a secret: {path}");
-    }
-    for path in &brought.unreadable {
-        println!("Left out because it is not text or is too large: {path}");
+    for (reason, paths) in &brought.left_out {
+        for path in paths {
+            println!("Left out ({}): {path}", reason.why());
+        }
     }
     Ok(())
 }

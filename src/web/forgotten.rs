@@ -66,7 +66,7 @@ pub(super) async fn show(
                             @if event.forgot.len() > SHOWN { p.dim { "and " (event.forgot.len() - SHOWN) " more" } }
                             small { "Forgotten by " (event.change.agent) ", " (date(event.change.at)) }
                         }
-                        @if view.may_toggle(event.change.id) {
+                        @if view.may_turn(event.change.id) {
                             form method="post" action="/undo" {
                                 input type="hidden" name="change" value=(event.change.id);
                                 button { "Restore" }

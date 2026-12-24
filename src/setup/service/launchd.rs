@@ -86,6 +86,7 @@ mod tests {
         let machine = Machine {
             home: "/Users/a".into(),
             data: "/Users/a/R&D".into(),
+            variable: |_| None,
         };
         let text = plist(&machine, Path::new("/Users/a/.local/bin/openmemory"));
         assert!(text.contains("<string>/Users/a/.local/bin/openmemory</string><string>serve"));

@@ -51,6 +51,10 @@ pub async fn restore(config: &Config, day: Option<Date>) -> anyhow::Result<Strin
         };
         match bring(&candidate.from, place.as_ref(), &fetched).await {
             Ok(lines) => {
+                let identity = make_ours(&fetched, &database)?;
+                if let Some(place) = &place {
+                    place.hand_over(&identity).await?;
+                }
                 install(&config.data, &database, &fetched)?;
                 let skipped = if damaged.is_empty() {
                     String::new()
@@ -151,6 +155,39 @@ async fn bring(from: &From, place: Option<&Place>, to: &Path) -> anyhow::Result<
         }
     }
     files::lines_in_sound(to)
+}
+
+// The memory gets a new identity, and what this machine signs in with goes on working in it.
+fn make_ours(restored: &Path, here: &Path) -> anyhow::Result<String> {
+    let db = Connection::open(restored)?;
+    if here.exists() {
+        db.execute("ATTACH ?1 AS here", [here.display().to_string()])?;
+        db.execute_batch(
+            "PRAGMA foreign_keys = ON;
+             BEGIN;
+             DELETE FROM connection
+             WHERE token_hash IS NOT NULL
+               AND (agent, place) IN (SELECT agent, place FROM here.connection);
+             INSERT OR IGNORE INTO connection (person, agent, place, token_hash, made_at, used_at)
+             SELECT owner.id, ours.agent, ours.place, ours.token_hash, ours.made_at, ours.used_at
+             FROM here.connection AS ours
+             JOIN here.person AS us ON us.id = ours.person AND us.owner
+             JOIN person AS owner ON owner.owner
+             WHERE ours.token_hash IS NOT NULL AND NOT ours.limited;
+             INSERT OR IGNORE INTO browser (token_hash, person, made_at, used_at)
+             SELECT ours.token_hash, owner.id, ours.made_at, ours.used_at
+             FROM here.browser AS ours
+             JOIN here.person AS us ON us.id = ours.person AND us.owner
+             JOIN person AS owner ON owner.owner;
+             COMMIT;
+             DETACH here;",
+        )?;
+    }
+    Ok(db.query_row(
+        "UPDATE identity SET id = lower(hex(randomblob(16))) RETURNING id",
+        [],
+        |row| row.get(0),
+    )?)
 }
 
 fn install(data: &Path, database: &Path, restored: &Path) -> anyhow::Result<()> {

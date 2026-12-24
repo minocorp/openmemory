@@ -1,4 +1,4 @@
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -10,24 +10,29 @@ use crate::access::people::clean_name;
 pub(super) struct Machine {
     pub(super) home: PathBuf,
     pub(super) data: PathBuf,
+    pub(super) variable: fn(&str) -> Option<OsString>,
 }
 
 impl Machine {
     pub(super) fn here(data: PathBuf) -> anyhow::Result<Self> {
         let home = std::env::home_dir().context("no home folder")?;
         let data = std::path::absolute(&data).context("find the data folder")?;
-        Ok(Self { home, data })
+        Ok(Self {
+            home,
+            data,
+            variable: |name| std::env::var_os(name),
+        })
     }
 
     // Agents let their folder be moved by a variable of their own.
     pub(super) fn folder(&self, variable: &str, at_home: &str) -> PathBuf {
-        std::env::var_os(variable)
+        (self.variable)(variable)
             .filter(|value| !value.is_empty())
             .map_or_else(|| self.home.join(at_home), PathBuf::from)
     }
 
     pub(super) fn program(&self, name: &str) -> Option<PathBuf> {
-        let path = std::env::var_os("PATH").unwrap_or_default();
+        let path = (self.variable)("PATH").unwrap_or_default();
         std::env::split_paths(&path)
             .chain([
                 self.home.join(".local/bin"),

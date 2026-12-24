@@ -97,6 +97,11 @@ impl View {
             .filter(|old| old.state != State::Removed)
     }
 
+    // The line carries on from one other, and so is the same thing told anew.
+    pub(crate) fn carries_on(&self, line: &Line) -> bool {
+        self.ended(line).count() == 1
+    }
+
     pub(crate) fn enders<'a>(&'a self, line: &'a Line) -> impl Iterator<Item = &'a Line> {
         self.all(&line.enders)
             .filter(|by| by.state != State::Removed)
@@ -179,7 +184,7 @@ impl View {
             .any(|line| !line.is_private() && line.person != self.viewer.person)
     }
 
-    pub(crate) fn may_toggle(&self, id: ChangeId) -> bool {
+    pub(crate) fn may_turn(&self, id: ChangeId) -> bool {
         self.snapshot.change(id).is_some_and(|change| {
             change.person == self.viewer.person
                 || self

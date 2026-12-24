@@ -102,7 +102,7 @@ async fn another_persons_private_lines_stay_theirs() -> Outcome {
             &[("id", &private.to_string()), ("text", "loud"), ("why", "")],
         )
         .await?;
-    assert_eq!(fix.location, "/");
+    assert_eq!(fix.status, StatusCode::NOT_FOUND);
     assert!(dana.get("/s?name=me").await?.says("Terse-please"));
 
     let acme = mino.get("/s?name=Acme").await?;
