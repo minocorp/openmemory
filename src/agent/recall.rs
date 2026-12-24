@@ -167,8 +167,15 @@ pub(super) fn find(speaker: &Speaker<'_>, query: &str, most: usize) -> rusqlite:
         } else {
             "That may not be it."
         };
+        let again = if speaker.view.holding().any(Line::is_note) {
+            " Recall once more with other words for the same thing, in Korean and in English, before you say it is not here."
+        } else {
+            ""
+        };
         let names = all_names(speaker.view);
-        out.push(format!("{doubt} Subjects, to recall by name: {names}"));
+        out.push(format!(
+            "{doubt}{again} Subjects, to recall by name: {names}"
+        ));
     }
     Ok(out.join("\n"))
 }
