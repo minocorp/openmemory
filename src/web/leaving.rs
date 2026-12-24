@@ -1,4 +1,5 @@
 // What leaves as a file: everything as one zip, or one kept file.
+use std::fmt::Write as _;
 use std::io::{self, BufWriter, Write};
 
 use axum::body::{Body, Bytes};
@@ -68,7 +69,7 @@ fn attachment(name: &str) -> String {
         if byte.is_ascii_alphanumeric() || b"!#$&+-.^_`|~".contains(&byte) {
             encoded.push(char::from(byte));
         } else {
-            encoded.push_str(&format!("%{byte:02X}"));
+            write!(encoded, "%{byte:02X}").ok();
         }
     }
     format!("attachment; filename*=UTF-8''{encoded}")

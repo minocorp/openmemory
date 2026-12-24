@@ -1,3 +1,4 @@
+use std::fmt::Write;
 use std::sync::LazyLock;
 
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
@@ -8,11 +9,10 @@ const SCRIPT: &str = include_str!("app.js");
 
 // The address changes with the content, so a browser may keep the file for good.
 static ADDRESS: LazyLock<String> = LazyLock::new(|| {
-    let version: String = Sha256::digest(SCRIPT.as_bytes())
-        .iter()
-        .take(8)
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let mut version = String::new();
+    for byte in Sha256::digest(SCRIPT.as_bytes()).iter().take(8) {
+        write!(version, "{byte:02x}").ok();
+    }
     format!("/app.js?v={version}")
 });
 

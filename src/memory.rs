@@ -1,4 +1,5 @@
 mod files;
+mod index;
 mod line;
 mod search;
 mod secrets;
@@ -22,7 +23,7 @@ pub(crate) use line::{
 pub(crate) use search::Hit;
 pub(crate) use secrets::secret_in;
 use snapshot::Snapshot;
-pub(crate) use view::{Event, Past, View, Viewer};
+pub(crate) use view::{Event, View, Viewer};
 pub(crate) use words::{composed, folder_name, spelled};
 pub(crate) use writing::Writing;
 
@@ -36,12 +37,13 @@ pub(crate) struct Memory {
 }
 
 impl Memory {
-    pub(crate) fn new(db: Arc<Db>, watch: rusqlite::Connection) -> Self {
-        Self {
+    pub(crate) fn new(db: Arc<Db>, watch: rusqlite::Connection) -> rusqlite::Result<Self> {
+        db.write(|tx| index::bring_up_to_date(tx))?;
+        Ok(Self {
             db,
             watch: Mutex::new(watch),
             latest: Mutex::new(None),
-        }
+        })
     }
 
     // The version moves whenever any other connection commits, also one of another process.

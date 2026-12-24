@@ -13,8 +13,10 @@ pub(super) fn unreadable(error: io::Error) -> rusqlite::Error {
 }
 
 pub(super) fn size(db: &Connection, line: LineId) -> rusqlite::Result<u64> {
-    db.prepare_cached("SELECT length(file) FROM line WHERE id = ?1")?
-        .query_row([line], |row| row.get(0))
+    let size: i64 = db
+        .prepare_cached("SELECT length(file) FROM line WHERE id = ?1")?
+        .query_row([line], |row| row.get(0))?;
+    Ok(u64::try_from(size).unwrap_or_default())
 }
 
 pub(super) fn fill(db: &Connection, line: LineId, mut content: &File) -> rusqlite::Result<()> {

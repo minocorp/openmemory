@@ -50,13 +50,6 @@ impl<'a> News<'a> {
         news
     }
 
-    pub(super) fn holds(&self, line: &Line) -> bool {
-        self.changed
-            .iter()
-            .chain(&self.fresh)
-            .any(|new| new.id == line.id)
-    }
-
     // The label of the undo button, if this reader may undo the save.
     pub(super) fn undo(&self, change: ChangeId) -> Option<String> {
         self.undoable.get(&change).map(|&lines| {

@@ -30,7 +30,8 @@ impl App {
         let path = config.database();
         let db = Arc::new(Db::open(&path).with_context(|| format!("open {}", path.display()))?);
         let watch = db::connect(&path).context("open the database again")?;
-        let memory = Arc::new(Memory::new(Arc::clone(&db), watch));
+        let memory =
+            Arc::new(Memory::new(Arc::clone(&db), watch).context("build the search index")?);
         Ok(Self(Arc::new(Parts {
             agents: Agents::new(Arc::clone(&memory)),
             config,
