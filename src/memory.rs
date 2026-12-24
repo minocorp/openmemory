@@ -1,11 +1,14 @@
+mod files;
 mod line;
 mod search;
 mod secrets;
 mod snapshot;
 mod view;
+mod visits;
 mod words;
 mod writing;
 
+use std::io::Write;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use rusqlite::params;
@@ -14,7 +17,7 @@ use crate::clock::Moment;
 use crate::db::Db;
 
 pub(crate) use line::{
-    Change, ChangeId, IMPORT, Line, LineId, ME, NewLine, PersonId, State, TEAM, WEB,
+    Attached, Change, ChangeId, IMPORT, Line, LineId, ME, NewLine, PersonId, State, TEAM, WEB,
 };
 pub(crate) use search::Hit;
 pub(crate) use secrets::secret_in;
@@ -71,11 +74,18 @@ impl Memory {
         writing::text_of(&self.db.read(), line)
     }
 
-    pub(crate) fn file(&self, line: &Line) -> rusqlite::Result<Option<Vec<u8>>> {
-        self.db
-            .read()
-            .prepare_cached("SELECT file FROM line WHERE id = ?1")?
-            .query_row([line.id], |row| row.get(0))
+    // One piece at a time, so that neither the memory nor a reader is held for a large file.
+    pub(crate) fn copy_file(&self, line: LineId, out: &mut impl Write) -> std::io::Result<()> {
+        files::read(&self.db, line, out)
+    }
+
+    // When the person was here before, not counting the last half hour.
+    pub(crate) fn visit(&self, person: PersonId) -> rusqlite::Result<Option<Moment>> {
+        self.db.write(|tx| visits::arrive(tx, person))
+    }
+
+    pub(crate) fn last_visit(&self, person: PersonId) -> rusqlite::Result<Option<Moment>> {
+        visits::before(&self.db.read(), person)
     }
 
     pub(crate) fn write<T, E: From<rusqlite::Error>>(

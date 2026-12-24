@@ -9,28 +9,30 @@ publish = false
 
 [dependencies]
 anyhow = "1.0.105"
-axum = { version = "0.8.9", default-features = false, features = ["form", "http1", "json", "query", "tokio"] }
+axum = { version = "0.8.9", default-features = false, features = ["form", "http1", "json", "multipart", "query", "tokio"] }
 base64 = { version = "0.22.1", default-features = false, features = ["std"] }
 clap = { version = "4.6.9", default-features = false, features = ["derive", "help", "std", "usage"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always", "tzdb-zoneinfo"] }
 rand = { version = "0.10.4", default-features = false, features = ["std", "thread_rng"] }
 maud = { version = "0.28.0", default-features = false }
 regex = { version = "1.13.1", default-features = false, features = ["std", "unicode"] }
 rmcp = { version = "3.17.0", default-features = false, features = ["server", "transport-streamable-http-server"] }
-rusqlite = { version = "0.44.0", features = ["bundled"] }
+rusqlite = { version = "0.44.0", features = ["blob", "bundled"] }
 serde = { version = "1.0.229", default-features = false, features = ["derive", "std"] }
 serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
 sha2 = { version = "0.11.1", default-features = false }
+tempfile = "3.27.0"
 thiserror = { version = "2.0.21", default-features = false }
-tokio = { version = "1.54.1", default-features = false, features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio = { version = "1.54.1", default-features = false, features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tower-http = { version = "0.7.1", default-features = false, features = ["compression-br", "compression-gzip", "timeout"] }
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["env-filter", "fmt", "std"] }
 unicode-normalization = { version = "0.1.26", default-features = false, features = ["std"] }
 url = { version = "2.5.9", default-features = false, features = ["std"] }
+zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [dev-dependencies]
-tempfile = "3.27.0"
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
 
 [profile.release]

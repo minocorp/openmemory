@@ -1,0 +1,144 @@
+use std::collections::{BTreeMap, HashSet};
+use std::fmt::Write as _;
+use std::io::{self, Seek, Write};
+use std::path::Path;
+
+use anyhow::Context;
+use zip::ZipWriter;
+use zip::result::ZipError;
+use zip::write::SimpleFileOptions;
+
+use crate::access::people;
+use crate::app::App;
+use crate::memory::{Line, Memory, State, View, Viewer};
+use crate::told::{capitalized, told, value};
+
+const NAME_BYTES: usize = 200;
+
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum LeaveError {
+    #[error("the zip file could not be written")]
+    Write(#[from] io::Error),
+    #[error("the zip file could not be written")]
+    Zip(#[from] ZipError),
+    #[error("the database failed")]
+    Database(#[from] rusqlite::Error),
+}
+
+#[derive(Default)]
+struct Names(HashSet<String>);
+
+impl Names {
+    // A path that every system can write, and that no other entry has.
+    fn free(&mut self, wanted: &str) -> String {
+        let parts: Vec<String> = wanted
+            .split('/')
+            .filter(|part| !part.is_empty())
+            .map(safe)
+            .collect();
+        let path = parts.join("/");
+        let dot = path
+            .rfind('.')
+            .filter(|&dot| !path.get(dot..).unwrap_or_default().contains('/'))
+            .unwrap_or(path.len());
+        let (stem, ending) = path.split_at_checked(dot).unwrap_or((&path, ""));
+        let mut name = path.clone();
+        let mut number = 1;
+        while !self.0.insert(name.to_lowercase()) {
+            number += 1;
+            name = format!("{stem} {number}{ending}");
+        }
+        name
+    }
+}
+
+fn safe(part: &str) -> String {
+    if matches!(part, "." | "..") {
+        return "-".to_owned();
+    }
+    let mut out = String::new();
+    for c in part.chars() {
+        if out.len() + c.len_utf8() > NAME_BYTES {
+            break;
+        }
+        let odd = c.is_control() || "\\:*?\"<>|".contains(c);
+        out.push(if odd { '-' } else { c });
+    }
+    out
+}
+
+fn said(view: &View, line: &Line) -> String {
+    let mut out = format!("- **{}**: {}", line.label, value(line));
+    if let Some(why) = &line.why {
+        let _ = write!(out, " (why: {why})");
+    }
+    if let Some(filename) = &line.filename {
+        let _ = write!(out, " [file: {filename}]");
+    }
+    let who = capitalized(view.name_of(line.person));
+    let _ = write!(out, " · {}", told(view, line, &who));
+    out
+}
+
+fn page(view: &View, subject: &str, lines: &[&Line]) -> String {
+    let under = |state| {
+        let lines: Vec<String> = lines
+            .iter()
+            .filter(|line| line.state == state)
+            .map(|line| said(view, line))
+            .collect();
+        lines.join("\n")
+    };
+    let mut out = format!("# {subject}\n\n{}\n", under(State::Now));
+    let over = under(State::Over);
+    if !over.is_empty() {
+        let _ = write!(out, "\n## No longer true\n\n{over}\n");
+    }
+    out
+}
+
+// One Markdown file for each subject, notes unchanged under their paths, kept files beside them.
+pub(crate) fn write_zip<W: Write + Seek>(
+    memory: &Memory,
+    view: &View,
+    zip: &mut ZipWriter<W>,
+) -> Result<(), LeaveError> {
+    let options = SimpleFileOptions::default();
+    let mut names = Names::default();
+    for line in view.holding().filter(|line| line.is_note()) {
+        zip.start_file(names.free(&line.subject), options)?;
+        zip.write_all(memory.text(line)?.as_bytes())?;
+    }
+    let mut subjects: BTreeMap<&str, Vec<&Line>> = BTreeMap::new();
+    for line in view.lines().filter(|line| !line.is_note()) {
+        subjects.entry(&line.subject).or_default().push(line);
+    }
+    for (subject, lines) in &subjects {
+        zip.start_file(names.free(&format!("{subject}.md")), options)?;
+        zip.write_all(page(view, subject, lines).as_bytes())?;
+        for line in lines {
+            if let Some(filename) = &line.filename {
+                let path = format!("files/{subject}/{}", filename.replace('/', "-"));
+                zip.start_file(names.free(&path), options)?;
+                memory.copy_file(line.id, zip)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn export(app: &App, path: &Path) -> anyhow::Result<()> {
+    let person = people::owner(&app.db().read())?
+        .context("nobody owns this memory yet; run `openmemory open` first")?;
+    let view = app.memory().view(&Viewer {
+        person,
+        limits: None,
+    })?;
+    let file =
+        std::fs::File::create_new(path).with_context(|| format!("create {}", path.display()))?;
+    let mut zip = ZipWriter::new(file);
+    write_zip(app.memory(), &view, &mut zip)?;
+    zip.finish()?.sync_all()?;
+    println!("Everything is in {}", path.display());
+    Ok(())
+}

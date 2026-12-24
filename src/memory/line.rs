@@ -1,3 +1,5 @@
+use std::fs::File;
+
 use rusqlite::types::{Assign, FromSql, FromSqlResult, ToSql, ValueRef};
 
 use crate::clock::Moment;
@@ -97,5 +99,12 @@ pub(crate) struct NewLine<'a> {
     pub(crate) text: &'a str,
     pub(crate) why: Option<&'a str>,
     pub(crate) unfinished: bool,
-    pub(crate) file: Option<(&'a str, &'a [u8])>,
+    pub(crate) file: Option<Attached<'a>>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Attached<'a> {
+    Upload { name: &'a str, content: &'a File },
+    // The file of an earlier line, for a correction of it.
+    From(&'a Line),
 }

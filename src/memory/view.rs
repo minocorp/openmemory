@@ -71,7 +71,8 @@ impl View {
         self.viewer.may_see(&line.subject, line.person)
     }
 
-    pub(super) fn said(&self) -> impl DoubleEndedIterator<Item = &Line> {
+    // Everything ever said that this viewer may see, what was undone or forgotten too.
+    pub(crate) fn said(&self) -> impl DoubleEndedIterator<Item = &Line> {
         self.snapshot.lines().iter().filter(|line| self.sees(line))
     }
 
@@ -178,7 +179,7 @@ impl View {
             .any(|line| !line.is_private() && line.person != self.viewer.person)
     }
 
-    pub(super) fn may_toggle(&self, id: ChangeId) -> bool {
+    pub(crate) fn may_toggle(&self, id: ChangeId) -> bool {
         self.snapshot.change(id).is_some_and(|change| {
             change.person == self.viewer.person
                 || self

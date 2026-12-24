@@ -3,6 +3,7 @@ use std::sync::Arc;
 use anyhow::Context;
 
 use crate::agent::Agents;
+use crate::clock;
 use crate::config::Config;
 use crate::db::{self, Db};
 use crate::failure::Failure;
@@ -23,6 +24,9 @@ impl App {
     pub fn open(config: Config) -> anyhow::Result<Self> {
         std::fs::create_dir_all(&config.data)
             .with_context(|| format!("create {}", config.data.display()))?;
+        if let Some(name) = config.setting("TZ") {
+            clock::use_zone(&name);
+        }
         let path = config.database();
         let db = Arc::new(Db::open(&path).with_context(|| format!("open {}", path.display()))?);
         let watch = db::connect(&path).context("open the database again")?;

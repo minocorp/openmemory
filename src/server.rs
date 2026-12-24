@@ -11,6 +11,7 @@ use axum::{Json, Router};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tower_http::compression::CompressionLayer;
+use tower_http::compression::predicate::{DefaultPredicate, NotForContentType, Predicate};
 use tower_http::timeout::TimeoutLayer;
 
 use crate::agent::{self, Caller, Event};
@@ -33,17 +34,23 @@ pub fn router(app: App) -> Router {
             mcp.handle(request).await.map(Body::new)
         }
     };
-    let pages = web::router().layer(from_fn_with_state(app.clone(), web::same_origin));
+    let same_origin = from_fn_with_state(app.clone(), web::same_origin);
+    let pages = web::router().layer(same_origin.clone());
+    let compression = CompressionLayer::new().compress_when(
+        DefaultPredicate::new().and(NotForContentType::const_new("application/zip")),
+    );
     Router::new()
         .merge(pages)
         .route("/mcp", any(mcp))
         .route("/hook", post(hook))
         .route("/healthz", get(health))
-        .layer(CompressionLayer::new())
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
             REQUEST_TIMEOUT,
         ))
+        // A large upload over a slow line takes longer than any other request may.
+        .merge(web::uploads().layer(same_origin))
+        .layer(compression)
         .with_state(app)
 }
 

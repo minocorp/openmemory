@@ -59,6 +59,15 @@ pub(crate) fn caller(db: &Connection, token: &Secret) -> rusqlite::Result<Option
     }))
 }
 
+// The names of the agents a person has connected, the first one first.
+pub(crate) fn agents_of(db: &Connection, person: PersonId) -> rusqlite::Result<Vec<String>> {
+    db.prepare_cached(
+        "SELECT agent FROM connection WHERE person = ?1 GROUP BY agent ORDER BY min(id)",
+    )?
+    .query_map([person], |row| row.get(0))?
+    .collect()
+}
+
 fn subjects(db: &Connection, connection: i64) -> rusqlite::Result<Vec<String>> {
     db.prepare_cached("SELECT subject FROM connection_subject WHERE connection = ?1")?
         .query_map([connection], |row| row.get(0))?
