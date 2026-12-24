@@ -1,3 +1,5 @@
+use std::io::Write;
+
 use clap::{Parser, Subcommand};
 use openmemory::{App, Config};
 use tracing_subscriber::EnvFilter;
@@ -17,6 +19,11 @@ struct Cli {
 enum Command {
     #[command(about = "Run the memory in this terminal")]
     Serve,
+    #[command(about = "Sign in to the memory in your browser")]
+    Open {
+        #[arg(long, help = "Only print the link")]
+        print: bool,
+    },
     #[command(about = "Bring the memory back from its newest copy")]
     Restore {
         #[arg(long, help = "Bring back the copy of this day, like 2026-12-20")]
@@ -36,10 +43,16 @@ async fn main() -> anyhow::Result<()> {
         }
         Command::Health => openmemory::healthy(&config),
         Command::Serve => {
-            let filter = EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "info,object_store=warn".into());
+            let filter =
+                EnvFilter::try_from_default_env().unwrap_or_else(|_| "warn,openmemory=info".into());
             tracing_subscriber::fmt().with_env_filter(filter).init();
             openmemory::serve(App::open(config)?).await
+        }
+        Command::Open { print: false } => openmemory::open_page(&App::open(config)?),
+        Command::Open { print: true } => {
+            let link = openmemory::sign_in_link(&App::open(config)?)?;
+            writeln!(std::io::stdout(), "{link}")?;
+            Ok(())
         }
     }
 }

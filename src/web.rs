@@ -1,4 +1,4 @@
-mod page;
+pub(crate) mod page;
 
 use axum::Router;
 use axum::extract::{Request, State};

@@ -244,10 +244,8 @@ fn names_of(missing: &[&Line], room: usize) -> String {
 pub(super) fn names(lines: &[&Line], room: usize) -> String {
     let subjects = subjects(lines);
     let (mut names, mut named) = (String::new(), 0);
-    let mut spent = 0;
     for subject in &subjects {
-        spent += tokens(subject) + 1;
-        if spent > room {
+        if tokens(&names) + tokens(subject) > room {
             break;
         }
         if named > 0 {
