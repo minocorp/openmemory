@@ -257,6 +257,7 @@ impl<'a> Rest<'a> {
             .iter()
             .chain(&news.fresh)
             .map(|line| line.id)
+            .chain(news.files.iter().copied())
             .collect();
         for line in screen.view.holding().rev() {
             if line.text == ENDED || fresh.contains(&line.id) {

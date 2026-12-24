@@ -120,7 +120,8 @@ async fn receive(
     .await
 }
 
-fn left_out(why: &str, paths: &[String]) -> maud::Html {
+fn left_out(one: &str, more: &str, paths: &[String]) -> maud::Html {
+    let why = if paths.len() == 1 { one } else { more };
     html! {
         @if !paths.is_empty() {
             div.note.problem {
@@ -144,8 +145,12 @@ fn report(brought: &Brought) -> maud::Html {
                 @else { (plural(brought.stored, "file")) " brought in" }
             }
             @if brought.unchanged > 0 { p { (brought.unchanged) " already here." } }
-            (left_out("because they hold a secret:", &brought.secrets))
-            (left_out("because they are not text, or larger than 5 MB:", &brought.unreadable))
+            (left_out("because it holds a secret:", "because they hold a secret:", &brought.secrets))
+            (left_out(
+                "because it is not text, or larger than 5 MB:",
+                "because they are not text, or larger than 5 MB:",
+                &brought.unreadable,
+            ))
             div.line {
                 a.button href="/" { "Open the memory" }
                 a.button href="/import" { "Bring more" }

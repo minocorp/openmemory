@@ -279,7 +279,7 @@ fn files(screen: &Screen<'_>, notes: &[&Line]) -> Result<Markup, Failure> {
     let older = if now.is_empty() { &[][..] } else { &before[..] };
     Ok(html! {
         @for section in &out { (section) }
-        (fold(older.len(), "earlier versions of the file", false, &html! {
+        (fold(older.len(), if older.len() == 1 { "earlier version of the file" } else { "earlier versions of the file" }, false, &html! {
             @for &line in older {
                 li.row {
                     div { p { a href={ "/file?id=" (line.id) } download { "Brought in " (date(line.at)) } } (file_link(line)) }

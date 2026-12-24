@@ -40,7 +40,7 @@ pub(super) fn cut(text: &str, most: usize) -> (&str, bool) {
 pub(super) fn change_link(line: &Line, class: Option<&str>) -> Html {
     html! {
         @if !line.is_note() {
-            a class=[class] href={ (link(&line.subject)) "&change=" (line.id) "#l" (line.id) }
+            a class=[class] href={ (link(&line.subject)) "&change=" (line.id) }
                 aria-label={ "Change " (line.label) } { "Change" }
         }
     }

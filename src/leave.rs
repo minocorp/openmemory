@@ -4,12 +4,13 @@ use std::io::{self, Seek, Write};
 use std::path::Path;
 
 use anyhow::Context;
-use zip::ZipWriter;
 use zip::result::ZipError;
 use zip::write::SimpleFileOptions;
+use zip::{DateTime, ZipWriter};
 
 use crate::access::people;
 use crate::app::App;
+use crate::clock::Moment;
 use crate::memory::{Line, Memory, State, View, Viewer};
 use crate::told::{capitalized, told, value};
 
@@ -97,16 +98,33 @@ fn page(view: &View, subject: &str, lines: &[&Line]) -> String {
     out
 }
 
+// A file is as old as what it holds.
+fn dated(at: Option<Moment>) -> SimpleFileOptions {
+    let options = SimpleFileOptions::default();
+    let date = at.and_then(|at| {
+        let at = at.local();
+        DateTime::from_date_and_time(
+            u16::try_from(at.year()).ok()?,
+            at.month().unsigned_abs(),
+            at.day().unsigned_abs(),
+            at.hour().unsigned_abs(),
+            at.minute().unsigned_abs(),
+            at.second().unsigned_abs(),
+        )
+        .ok()
+    });
+    date.map_or(options, |date| options.last_modified_time(date))
+}
+
 // One Markdown file for each subject, notes unchanged under their paths, kept files beside them.
 pub(crate) fn write_zip<W: Write + Seek>(
     memory: &Memory,
     view: &View,
     zip: &mut ZipWriter<W>,
 ) -> Result<(), LeaveError> {
-    let options = SimpleFileOptions::default();
     let mut names = Names::default();
     for line in view.holding().filter(|line| line.is_note()) {
-        zip.start_file(names.free(&line.subject), options)?;
+        zip.start_file(names.free(&line.subject), dated(Some(line.at)))?;
         zip.write_all(memory.text(line)?.as_bytes())?;
     }
     let mut subjects: BTreeMap<&str, Vec<&Line>> = BTreeMap::new();
@@ -114,12 +132,13 @@ pub(crate) fn write_zip<W: Write + Seek>(
         subjects.entry(&line.subject).or_default().push(line);
     }
     for (subject, lines) in &subjects {
-        zip.start_file(names.free(&format!("{subject}.md")), options)?;
+        let newest = lines.iter().map(|line| line.at).max();
+        zip.start_file(names.free(&format!("{subject}.md")), dated(newest))?;
         zip.write_all(page(view, subject, lines).as_bytes())?;
         for line in lines {
             if let Some(filename) = &line.filename {
                 let path = format!("files/{subject}/{}", filename.replace('/', "-"));
-                zip.start_file(names.free(&path), options)?;
+                zip.start_file(names.free(&path), dated(Some(line.at)))?;
                 memory.copy_file(line.id, zip)?;
             }
         }

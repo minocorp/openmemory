@@ -73,7 +73,8 @@ pre{white-space:pre-wrap;font:inherit;margin:8px 0;max-width:780px}
 .more>summary{margin-top:4px}
 .empty{margin-top:14px}
 .pick{display:block;font-weight:600}
-input[type=file]{border:0;padding:6px 0;font-weight:400;font-size:14px}
+input[type=file]{border:0;padding:6px 0;font-weight:400;font-size:14px;background:none}
+::file-selector-button{font:inherit;font-size:13.5px;line-height:20px;color:var(--ink);background:var(--page);border:1px solid var(--edge);border-radius:7px;padding:4px 12px;margin-right:10px;cursor:pointer}
 .first .step .primary{margin-top:4px}
 .first>.line{margin-top:14px;flex-wrap:wrap}
 .problem{margin-top:12px;border-left:3px solid var(--danger)}.problem ul{margin-top:6px}

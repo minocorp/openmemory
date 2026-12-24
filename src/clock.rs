@@ -37,7 +37,7 @@ impl Moment {
         self.0.duration_since(earlier.0)
     }
 
-    fn local(self) -> ZonedDateTime {
+    pub(crate) fn local(self) -> ZonedDateTime {
         self.0
             .to_zoned_datetime(ZONE.get().cloned().unwrap_or_else(TimeZone::system))
     }
