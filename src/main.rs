@@ -24,7 +24,8 @@ async fn main() -> anyhow::Result<()> {
     let config = Config::load()?;
     match Cli::parse().command {
         Command::Serve => {
-            let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into());
+            let filter =
+                EnvFilter::try_from_default_env().unwrap_or_else(|_| "warn,openmemory=info".into());
             tracing_subscriber::fmt().with_env_filter(filter).init();
             openmemory::serve(App::open(config)?).await
         }
