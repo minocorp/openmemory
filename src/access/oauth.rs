@@ -1,6 +1,7 @@
 mod clients;
 mod fetch;
 mod grant;
+mod issue;
 pub(crate) mod redirect;
 
 use axum::extract::State;
@@ -16,7 +17,7 @@ use crate::failure::Failure;
 
 pub(crate) use clients::{Client, resolve, stored};
 pub(crate) use fetch::Fetcher;
-pub(crate) use grant::issue_code;
+pub(crate) use issue::issue_code;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Code {

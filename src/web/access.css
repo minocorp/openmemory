@@ -11,7 +11,7 @@ code{font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--
 .limit{margin:-4px 0 14px}
 fieldset.sees{border:0;margin:8px 0 12px;padding:0}
 .sees legend{font-size:13px;color:var(--dim);padding:0;margin-bottom:4px}
-.sees label,.first .sees label{display:flex;gap:8px;align-items:baseline;margin:3px 0;font-size:15px;color:var(--ink)}
+.sees label,.first .sees label,.access .sees label{display:flex;gap:8px;align-items:baseline;margin:3px 0;font-size:15px;color:var(--ink)}
 .sees input{width:auto;margin:0}
 .subjects{display:flex;flex-wrap:wrap;column-gap:20px;margin:2px 0 0 24px}
 .access{max-width:760px;margin:auto}
@@ -23,7 +23,6 @@ fieldset.sees{border:0;margin:8px 0 12px;padding:0}
 .acts details>form,.acts details>p,.acts details>.copy{margin:6px 0 10px;max-width:560px}
 .acts form>p{margin-bottom:8px}
 .access label{display:block;font-size:13px;color:var(--dim);margin:0 0 8px}
-.access .sees label{color:var(--ink);margin:3px 0}
 section>.acts{margin-top:12px;gap:10px}
 summary.button{color:var(--ink);font-size:13.5px;text-decoration:none;padding:4px 12px}
 details[open]>summary.button{background:var(--soft)}
@@ -32,6 +31,7 @@ details[open]>summary.button{background:var(--soft)}
 .invite{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:14px}
 .invite span{flex:1 1 260px}
 .invite p{flex-basis:100%}
+.inline button{padding-top:8px;padding-bottom:8px}
 .inline{display:flex;gap:8px;align-items:flex-end;margin-top:12px;max-width:420px}
 .inline label{flex:1;margin:0}
 .once{background:var(--mark);border-radius:12px;padding:14px 16px;margin-top:18px}

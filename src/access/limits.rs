@@ -66,7 +66,6 @@ impl Door {
         }
     }
 
-    // How many at once, and how long until there is room for one more.
     fn allowance(self) -> (u32, Duration) {
         match self {
             Self::SignIn | Self::Grant => (30, Duration::from_secs(2)),

@@ -43,7 +43,6 @@ pub(super) async fn account_page(
     view::render(&app, visitor, None).await
 }
 
-// Everything on the page that changes something goes through here.
 async fn change<T: Send + 'static>(
     app: &App,
     work: impl FnOnce(&rusqlite::Transaction<'_>) -> Result<T, Failure> + Send + 'static,

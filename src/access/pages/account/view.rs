@@ -12,7 +12,6 @@ use crate::failure::Failure;
 use crate::memory::ME;
 use crate::web::page::{Frame, page};
 
-// Shown once, right after it was made.
 pub(super) enum Shown {
     Command(String),
     Invitation(String),

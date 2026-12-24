@@ -58,7 +58,6 @@ fn script() -> Markup {
     html! { script src="/access.js" defer {} }
 }
 
-// The pages somebody sees before there is anything of theirs to show: one thing to do.
 fn alone(title: &str, content: Markup) -> Html<String> {
     let frame = Frame {
         title: Some(title),
@@ -108,7 +107,6 @@ impl<S: Send + Sync> FromRequest<S> for Fields {
     }
 }
 
-// Which subjects a connection is to see; none means everything.
 fn chosen_subjects(fields: &Fields) -> Result<Option<Vec<String>>, Failure> {
     if fields.get("see") != Some("only") {
         return Ok(None);
