@@ -1,9 +1,6 @@
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jiff::SignedDuration;
 use rusqlite::{Connection, params};
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 
 use crate::access::secret::Secret;
 use crate::clock::Moment;
@@ -96,7 +93,7 @@ pub(super) fn verifies(challenge: &str, verifier: &str) -> bool {
     let unreserved = |c: char| c.is_ascii_alphanumeric() || "-._~".contains(c);
     (43..=128).contains(&verifier.len())
         && verifier.chars().all(unreserved)
-        && URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes())) == challenge
+        && Secret::given(verifier).hash() == challenge
 }
 
 #[cfg(test)]
