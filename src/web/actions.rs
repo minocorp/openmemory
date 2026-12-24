@@ -119,7 +119,7 @@ pub(super) async fn end(
                     let Some(line) = standing(writing, LineId(id)) else {
                         return Ok(None);
                     };
-                    (line.subject, line.label, vec![line.id])
+                    (line.subject.clone(), line.label.clone(), vec![line.id])
                 }
                 (None, Some(subject)) => {
                     let olds = writing

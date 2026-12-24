@@ -14,6 +14,7 @@ base64 = { version = "0.22.1", default-features = false, features = ["std"] }
 clap = { version = "4.6.9", default-features = false, features = ["derive", "help", "std", "usage"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always", "tzdb-zoneinfo"] }
+jsonc-parser = { version = "0.34.2", features = ["cst", "serde_json"] }
 rand = { version = "0.10.4", default-features = false, features = ["std", "thread_rng"] }
 maud = { version = "0.28.0", default-features = false }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
@@ -26,6 +27,7 @@ sha2 = { version = "0.11.1", default-features = false }
 tempfile = "3.27.0"
 thiserror = { version = "2.0.21", default-features = false }
 tokio = { version = "1.54.1", default-features = false, features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+toml_edit = "0.25.22"
 tower-http = { version = "0.7.1", default-features = false, features = ["compression-br", "compression-gzip", "timeout"] }
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["env-filter", "fmt", "std"] }

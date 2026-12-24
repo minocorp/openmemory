@@ -83,7 +83,7 @@ impl Speaker<'_> {
             source.push(self.view.name_of(line.person).to_owned());
         }
         if line.unfinished {
-            source.push(line.agent.clone());
+            source.push(line.agent.to_string());
         }
         source.push(when(line.at));
         let _ = write!(out, " [{}]", source.join(", "));
