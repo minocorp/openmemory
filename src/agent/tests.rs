@@ -66,6 +66,15 @@ impl Desk {
         )
     }
 
+    fn bring_in(&self, subject: &str, text: &str) {
+        let caller = Caller {
+            agent: "import".to_owned(),
+            ..Self::caller(self.mino, None)
+        };
+        let line = json!({"subject": subject, "label": "page", "text": text});
+        self.call(&caller, "remember", json!({"lines": [line]}));
+    }
+
     fn recall(&self, person: PersonId, query: &str) -> String {
         self.call(
             &Self::caller(person, None),
@@ -247,6 +256,39 @@ fn a_session_starts_with_the_memory_and_hears_what_is_saved_later() {
         desk.hook(desk.mino, prompt)
             .starts_with("Memory: if this message")
     );
+}
+
+#[test]
+fn a_file_brought_in_is_not_put_in_front_of_a_message() {
+    let desk = Desk::new();
+    let start = json!({"hook_event_name": "SessionStart", "session_id": "a", "cwd": "/work/atlas"});
+    desk.hook(desk.mino, start);
+    desk.bring_in("articles/payroll", "How payroll tax is filed every month");
+    let prompt = json!({"hook_event_name": "UserPromptSubmit", "session_id": "a", "prompt": "how is payroll tax filed?"});
+    assert!(
+        desk.hook(desk.mino, prompt)
+            .starts_with("Memory: if this message")
+    );
+    assert!(
+        desk.recall(desk.mino, "payroll tax")
+            .contains("#1 note articles/payroll")
+    );
+}
+
+#[test]
+fn a_short_line_somebody_said_outranks_a_long_file_with_every_word() {
+    let desk = Desk::new();
+    desk.save(
+        desk.mino,
+        "business",
+        "tax filing",
+        "25 January and 25 July",
+        &[],
+    );
+    let article = "Everything about when the value added tax filing is due. ".repeat(40);
+    desk.bring_in("articles/vat", &article);
+    let answer = desk.recall(desk.mino, "when is the tax filing due");
+    assert!(answer.starts_with("#1 business · tax filing"), "{answer}");
 }
 
 #[test]
