@@ -36,6 +36,16 @@ fn framed(title: &str, content: maud::Html) -> Html<String> {
     page(frame, content)
 }
 
+// The first words of a file as one line, without its Markdown marks.
+fn opening(text: &str) -> String {
+    let words: Vec<&str> = cut(text, 300)
+        .0
+        .split(|c: char| c.is_whitespace() || c == '#' || c == '*')
+        .filter(|word| !word.is_empty())
+        .collect();
+    cut(&words.join(" "), 160).0.to_owned()
+}
+
 pub(super) async fn all(
     State(app): State<App>,
     visitor: Visitor,
@@ -67,7 +77,7 @@ pub(super) async fn all(
                         @let text = screen.app.memory().text(line)?;
                         li.row {
                             div {
-                                p { b { a href=(link(&line.subject)) { (line.subject) } } " " (cut(&text, 160).0) }
+                                p { b { a href=(link(&line.subject)) { (line.subject) } } " " (opening(&text)) }
                             }
                             div.by { span { (crate::told::told(&screen.view, line, "You")) } }
                         }
