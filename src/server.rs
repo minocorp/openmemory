@@ -89,26 +89,33 @@ async fn health(State(app): State<App>) -> Result<Response, Failure> {
 
 // The image has no shell, so the program asks itself.
 pub fn healthy(config: &Config) -> anyhow::Result<()> {
-    let mut address = config.listen;
-    if address.ip().is_unspecified() {
-        address.set_ip(if address.is_ipv4() {
+    let address = local(config.listen);
+    let well = answers(address, Duration::from_secs(3))
+        .with_context(|| format!("nothing answers on {address}"))?;
+    anyhow::ensure!(well, "it does not answer well");
+    Ok(())
+}
+
+// Where this machine reaches what listens on `listen`.
+pub(crate) fn local(mut listen: SocketAddr) -> SocketAddr {
+    if listen.ip().is_unspecified() {
+        listen.set_ip(if listen.is_ipv4() {
             Ipv4Addr::LOCALHOST.into()
         } else {
             Ipv6Addr::LOCALHOST.into()
         });
     }
-    let limit = Duration::from_secs(3);
-    let mut server = TcpStream::connect_timeout(&address, limit)
-        .with_context(|| format!("nothing answers on {address}"))?;
+    listen
+}
+
+pub(crate) fn answers(address: SocketAddr, limit: Duration) -> std::io::Result<bool> {
+    let mut server = TcpStream::connect_timeout(&address, limit)?;
     server.set_read_timeout(Some(limit))?;
     server.write_all(b"GET /healthz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")?;
     let mut answer = String::new();
     server.read_to_string(&mut answer)?;
-    anyhow::ensure!(
-        answer.starts_with("HTTP/1.1 200"),
-        "it does not answer well"
-    );
-    Ok(())
+    // The second line of the answer, if any, is a warning and not ill health.
+    Ok(answer.starts_with("HTTP/1.1 200") && answer.contains("\r\n\r\nok"))
 }
 
 pub async fn serve(app: App) -> anyhow::Result<()> {

@@ -1,13 +1,13 @@
 // What can be done on the page of a subject.
 use maud::{Html as Markup, html};
 
-use crate::copies::KEPT_DAYS;
+use crate::copies;
 use crate::failure::Failure;
 use crate::memory::{Line, ME, TEAM};
 use crate::told::date;
 use crate::web::Screen;
 use crate::web::long::fold;
-use crate::web::pieces::{cut, file_link, link};
+use crate::web::pieces::{cut, encoded, file_link, link};
 
 const NOTE_SHOWN: usize = 20_000;
 
@@ -21,9 +21,7 @@ pub(super) fn erase_link(screen: &Screen<'_>, line: &Line) -> Markup {
 
 pub(super) fn editor(screen: &Screen<'_>, line: &Line) -> Markup {
     let own = line.person == screen.view.person();
-    let gone = crate::clock::Moment::now()
-        .plus(jiff::SignedDuration::from_hours(24 * KEPT_DAYS))
-        .full_date();
+    let gone = copies::last_one_gone();
     html! {
         li {
             div.editor id={ "l" (line.id) } {
@@ -140,8 +138,7 @@ pub(super) fn tools(
                 details {
                     summary { "Erase everything here" }
                     div.line {
-                        @let name: String = url::form_urlencoded::byte_serialize(subject.as_bytes()).collect();
-                        a.button.danger href={ "/erase?subject=" (name) } { "Erase…" }
+                        a.button.danger href={ "/erase?subject=" (encoded(subject)) } { "Erase…" }
                     }
                 }
             }

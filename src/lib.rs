@@ -21,4 +21,4 @@ pub use config::Config;
 pub use copies::restore;
 pub use leave::export;
 pub use server::{healthy, router, serve};
-pub use setup::{connect, connect_script, remove, setup};
+pub use setup::{connect, remove, setup};

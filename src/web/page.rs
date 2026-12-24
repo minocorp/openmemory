@@ -14,6 +14,16 @@ pub(crate) struct Frame<'a> {
     pub(crate) script: bool,
 }
 
+impl<'a> Frame<'a> {
+    pub(crate) fn titled(title: &'a str) -> Self {
+        Self {
+            title: Some(title),
+            query: Some(""),
+            ..Self::default()
+        }
+    }
+}
+
 pub(crate) fn page(frame: Frame<'_>, content: Html) -> axum::response::Html<String> {
     let markup = html! {
         (DOCTYPE)

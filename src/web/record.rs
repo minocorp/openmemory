@@ -99,12 +99,7 @@ fn record(
         (files(screen, &notes)?)
         (tools(screen, subject, &said, !notes.is_empty(), holding, problem.is_some()))
     };
-    let frame = Frame {
-        title: Some(title(subject)),
-        query: Some(""),
-        ..Frame::default()
-    };
-    Ok(page(frame, content))
+    Ok(page(Frame::titled(title(subject)), content))
 }
 
 fn past(screen: &Screen<'_>, line: &Line) -> Markup {

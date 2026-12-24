@@ -11,7 +11,7 @@ use zip::{DateTime, ZipWriter};
 use crate::access::people;
 use crate::app::App;
 use crate::clock::Moment;
-use crate::memory::{Line, Memory, State, View, Viewer};
+use crate::memory::{Line, Memory, State, View};
 use crate::told::{capitalized, told, value};
 
 const NAME_BYTES: usize = 200;
@@ -147,12 +147,9 @@ pub(crate) fn write_zip<W: Write + Seek>(
 }
 
 pub fn export(app: &App, path: &Path) -> anyhow::Result<()> {
-    let person = people::owner(&app.db().read())?
-        .context("nobody owns this memory yet; run `openmemory open` first")?;
-    let view = app.memory().view(&Viewer {
-        person,
-        limits: None,
-    })?;
+    let view = app
+        .memory()
+        .view(&people::owner_viewer(&app.db().read())?)?;
     let file =
         std::fs::File::create_new(path).with_context(|| format!("create {}", path.display()))?;
     let mut zip = ZipWriter::new(file);

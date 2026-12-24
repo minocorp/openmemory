@@ -1,16 +1,15 @@
 use axum::extract::{Form, Query, State};
-use axum::response::{Html, IntoResponse, Redirect, Response};
-use jiff::SignedDuration;
+use axum::response::{IntoResponse, Redirect, Response};
 use maud::html;
 use serde::Deserialize;
 
 use crate::access::browsers::Visitor;
 use crate::app::App;
-use crate::clock::Moment;
-use crate::copies::KEPT_DAYS;
+use crate::copies;
 use crate::failure::Failure;
-use crate::memory::{LineId, View, WEB};
+use crate::memory::{LineId, View};
 use crate::told::title;
+use crate::web::actions::write;
 use crate::web::page::{Frame, page};
 use crate::web::pieces::{link, plural};
 use crate::web::screen;
@@ -56,15 +55,6 @@ fn doomed(view: &View, asked: &Asked) -> Option<Doomed> {
     })
 }
 
-fn framed(content: maud::Html) -> Html<String> {
-    let frame = Frame {
-        title: Some("Erase"),
-        query: Some(""),
-        ..Frame::default()
-    };
-    page(frame, content)
-}
-
 pub(super) async fn ask(
     State(app): State<App>,
     visitor: Visitor,
@@ -100,7 +90,7 @@ pub(super) async fn ask(
                 }
             }
         };
-        Ok(framed(content).into_response())
+        Ok(page(Frame::titled("Erase"), content).into_response())
     })
     .await
 }
@@ -111,9 +101,9 @@ pub(super) async fn erase(
     Form(asked): Form<Asked>,
 ) -> Result<Response, Failure> {
     screen(app, visitor, move |screen| {
-        let gone = screen.app.memory().write(&screen.viewer, WEB, |writing| {
+        let gone = write(&screen, |writing| {
             let Some(doomed) = doomed(writing.view(), &asked) else {
-                return Ok::<_, rusqlite::Error>(None);
+                return Ok(None);
             };
             writing.erase(&doomed.lines)?;
             Ok(Some(doomed.name))
@@ -121,9 +111,7 @@ pub(super) async fn erase(
         let Some(name) = gone else {
             return Ok(Redirect::to("/").into_response());
         };
-        let last = Moment::now()
-            .plus(SignedDuration::from_hours(24 * KEPT_DAYS))
-            .full_date();
+        let last = copies::last_one_gone();
         let content = html! {
             div.first {
                 h1 { "Erased" }
@@ -134,7 +122,7 @@ pub(super) async fn erase(
                 a.button href="/" { "Back to the memory" }
             }
         };
-        Ok(framed(content).into_response())
+        Ok(page(Frame::titled("Erase"), content).into_response())
     })
     .await
 }

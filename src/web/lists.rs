@@ -32,15 +32,6 @@ pub(super) struct Asked {
     page: usize,
 }
 
-fn framed(title: &str, content: maud::Html) -> Html<String> {
-    let frame = Frame {
-        title: Some(title),
-        query: Some(""),
-        ..Frame::default()
-    };
-    page(frame, content)
-}
-
 // The first words of a file as one line, without its Markdown marks.
 fn opening(text: &str) -> String {
     let words: Vec<&str> = cut(text, 300)
@@ -110,7 +101,7 @@ pub(super) async fn all(
             }
             (paged.turns(address))
         };
-        Ok(framed(heading, content))
+        Ok(page(Frame::titled(heading), content))
     })
     .await
 }
@@ -146,7 +137,7 @@ pub(super) async fn changes(
                 (paged.turns("/changes"))
             }
         };
-        Ok(framed("Changes", content))
+        Ok(page(Frame::titled("Changes"), content))
     })
     .await
 }

@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 
+pub(super) use crate::copies::remove_file as remove;
+
 const BACKUP: &str = "before-openmemory";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,15 +71,6 @@ pub(super) fn write(path: &Path, text: &str, holds: Holds) -> anyhow::Result<()>
         .with_context(failed)?;
     file.sync_all().with_context(failed)?;
     fs::rename(&next, &path).with_context(failed)
-}
-
-pub(super) fn remove(path: &Path) -> anyhow::Result<()> {
-    match fs::remove_file(path) {
-        Err(error) if error.kind() != ErrorKind::NotFound => {
-            Err(error).with_context(|| format!("remove {}", path.display()))
-        }
-        _ => Ok(()),
-    }
 }
 
 pub(super) fn remove_folder(path: &Path) -> anyhow::Result<()> {

@@ -10,9 +10,12 @@ const LONG_TEXT: usize = 2000;
 pub(super) const LONG_BRIEF: usize = 600;
 const WAS: usize = 200;
 
+pub(super) fn encoded(text: &str) -> String {
+    byte_serialize(text.as_bytes()).collect()
+}
+
 pub(super) fn link(subject: &str) -> String {
-    let name: String = byte_serialize(subject.as_bytes()).collect();
-    format!("/s?name={name}")
+    format!("/s?name={}", encoded(subject))
 }
 
 pub(super) fn label_of(line: &Line) -> String {

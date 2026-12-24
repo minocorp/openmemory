@@ -17,6 +17,7 @@ mod pieces;
 mod record;
 mod rest;
 mod search;
+mod upload;
 
 use axum::Router;
 use axum::extract::{Request, State};

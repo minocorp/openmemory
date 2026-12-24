@@ -1,4 +1,3 @@
-use std::io::{Read as _, Write as _};
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
 use std::time::Duration;
@@ -6,11 +5,14 @@ use std::time::Duration;
 use anyhow::bail;
 use tokio::time::{Instant, sleep};
 
+use crate::server;
 use crate::setup::files::{self, Holds};
 use crate::setup::machine::{Machine, output, run, user_id};
 
 mod launchd;
 mod systemd;
+
+pub(super) use systemd::lingers;
 
 const PATIENCE: Duration = Duration::from_secs(20);
 const STEP: Duration = Duration::from_millis(100);
@@ -101,10 +103,6 @@ fn taken(address: SocketAddr) -> bool {
     answers || TcpListener::bind(address).is_err()
 }
 
-pub(super) fn lingers() -> bool {
-    systemd::lingers()
-}
-
 pub(super) async fn answering(address: SocketAddr) -> bool {
     let until = Instant::now() + PATIENCE;
     while Instant::now() < until {
@@ -117,16 +115,7 @@ pub(super) async fn answering(address: SocketAddr) -> bool {
 }
 
 pub(super) fn answering_now(address: SocketAddr) -> bool {
-    let ask = || -> std::io::Result<String> {
-        let mut stream = TcpStream::connect_timeout(&address, STEP)?;
-        stream.set_read_timeout(Some(Duration::from_secs(1)))?;
-        stream
-            .write_all(b"GET /healthz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")?;
-        let mut answer = String::new();
-        stream.read_to_string(&mut answer)?;
-        Ok(answer)
-    };
-    ask().is_ok_and(|answer| answer.starts_with("HTTP/1.1 200") && answer.ends_with("ok"))
+    server::answers(address, Duration::from_secs(1)).unwrap_or(false)
 }
 
 #[cfg(test)]

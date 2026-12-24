@@ -111,11 +111,9 @@ pub(super) struct Outcome {
     failed: Vec<String>,
 }
 
-pub(super) struct Connected(Outcome);
-
-impl Connected {
-    pub(super) fn report(&self) {
-        let Outcome { done, failed } = &self.0;
+impl Outcome {
+    pub(super) fn report_connected(&self) {
+        let Self { done, failed } = self;
         if done.is_empty() && failed.is_empty() {
             println!(
                 "No agent found on this machine. Install one, then run `openmemory setup` again."
@@ -130,13 +128,8 @@ impl Connected {
             println!("Left to do: in Codex, run /hooks and trust the two openmemory hooks.");
         }
     }
-}
-
-pub(super) struct Disconnected(Outcome);
-
-impl Disconnected {
-    pub(super) fn report(&self) {
-        let Outcome { done, failed } = &self.0;
+    pub(super) fn report_removed(&self) {
+        let Self { done, failed } = self;
         if !done.is_empty() {
             println!("Removed from {}.", done.join(", "));
         }
@@ -151,7 +144,7 @@ pub(super) fn connect(
     agents: &[Agent],
     address: &str,
     mut token: impl FnMut(Agent) -> anyhow::Result<Secret>,
-) -> Connected {
+) -> Outcome {
     let mut outcome = Outcome::default();
     for &agent in agents {
         let mut connect = || {
@@ -171,10 +164,10 @@ pub(super) fn connect(
             Err(error) => outcome.failed.push(format!("{}: {error:#}", agent.name())),
         }
     }
-    Connected(outcome)
+    outcome
 }
 
-pub(super) fn disconnect(machine: &Machine) -> Disconnected {
+pub(super) fn disconnect(machine: &Machine) -> Outcome {
     let mut outcome = Outcome::default();
     for agent in Agent::all() {
         match agent.disconnect(machine) {
@@ -188,7 +181,7 @@ pub(super) fn disconnect(machine: &Machine) -> Disconnected {
     {
         outcome.failed.push(format!("{error:#}"));
     }
-    Disconnected(outcome)
+    outcome
 }
 
 #[cfg(test)]

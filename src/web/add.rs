@@ -6,7 +6,6 @@ use axum::extract::multipart::Field;
 use axum::extract::{DefaultBodyLimit, Multipart, State};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{MethodRouter, post};
-use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 
 use crate::access::browsers::Visitor;
 use crate::app::App;
@@ -14,6 +13,7 @@ use crate::failure::Failure;
 use crate::memory::{Attached, NewLine, composed, secret_in};
 use crate::web::actions::{typed, write};
 use crate::web::pieces::link;
+use crate::web::upload::{BROKEN, on_disk};
 use crate::web::{Screen, record, screen};
 
 const FILE_BYTES: u64 = 50 * 1024 * 1024;
@@ -22,18 +22,12 @@ const TEXT_FILES: [&str; 9] = [
     "md", "txt", "env", "json", "pem", "key", "csv", "yaml", "yml",
 ];
 
-struct Upload {
-    name: String,
-    content: tokio::fs::File,
-    size: u64,
-}
-
 #[derive(Default)]
 struct Added {
     subject: String,
     label: String,
     text: String,
-    file: Option<Upload>,
+    file: Option<(String, File, u64)>,
 }
 
 async fn words(mut field: Field<'_>) -> Result<String, Failure> {
@@ -47,33 +41,16 @@ async fn words(mut field: Field<'_>) -> Result<String, Failure> {
     Ok(typed(&String::from_utf8_lossy(&bytes)))
 }
 
-const BROKEN: Failure = Failure::Refused("the upload did not arrive whole");
-
-// The file waits on disk, not in memory.
-async fn upload(app: &App, mut field: Field<'_>) -> Result<Option<Upload>, Failure> {
+async fn kept(app: &App, field: Field<'_>) -> Result<Option<(String, File, u64)>, Failure> {
     let name = field.file_name().unwrap_or_default();
     let name = composed(name.rsplit(['/', '\\']).next().unwrap_or_default());
     if name.is_empty() {
         return Ok(None);
     }
-    let folder = app.config().data.clone();
-    let file = app.run(move |_| tempfile::tempfile_in(folder)).await?;
-    let mut content = tokio::fs::File::from_std(file);
-    let mut size = 0;
-    while let Some(piece) = field.chunk().await.map_err(|_| BROKEN)? {
-        size += piece.len() as u64;
-        if size > FILE_BYTES {
-            return Err(Failure::Refused("a kept file may be 50 MB at most"));
-        }
-        content.write_all(&piece).await?;
-    }
-    content.flush().await?;
-    content.rewind().await?;
-    Ok(Some(Upload {
-        name,
-        content,
-        size,
-    }))
+    let (file, size) = on_disk(app, field, FILE_BYTES)
+        .await?
+        .ok_or(Failure::Refused("a kept file may be 50 MB at most"))?;
+    Ok(Some((name, file, size)))
 }
 
 async fn read_form(app: &App, mut form: Multipart) -> Result<Added, Failure> {
@@ -83,7 +60,7 @@ async fn read_form(app: &App, mut form: Multipart) -> Result<Added, Failure> {
             "subject" => added.subject = words(field).await?,
             "label" => added.label = words(field).await?,
             "text" => added.text = words(field).await?,
-            "file" => added.file = upload(app, field).await?,
+            "file" => added.file = kept(app, field).await?,
             _ => {}
         }
     }
@@ -96,12 +73,8 @@ async fn add(
     form: Multipart,
 ) -> Result<Response, Failure> {
     let added = read_form(&app, form).await?;
-    let file = match added.file {
-        Some(upload) => Some((upload.name, upload.content.into_std().await, upload.size)),
-        None => None,
-    };
     screen(app, visitor, move |screen| {
-        save(&screen, added.subject, added.label, added.text, file)
+        save(&screen, added.subject, added.label, added.text, added.file)
     })
     .await
 }

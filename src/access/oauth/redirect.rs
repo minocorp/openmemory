@@ -1,4 +1,6 @@
-use url::{Host, Url};
+use url::Url;
+
+use crate::config::is_loopback;
 
 const MAX_LENGTH: usize = 2048;
 
@@ -14,15 +16,6 @@ pub(crate) fn parse_registered(input: &str) -> Option<Url> {
         _ => false,
     };
     (clean && allowed).then_some(url)
-}
-
-pub(crate) fn is_loopback(url: &Url) -> bool {
-    match url.host() {
-        Some(Host::Domain(domain)) => domain == "localhost",
-        Some(Host::Ipv4(address)) => address.is_loopback(),
-        Some(Host::Ipv6(address)) => address.is_loopback(),
-        None => false,
-    }
 }
 
 pub(crate) fn matches(registered: &[String], requested: &str) -> bool {

@@ -11,6 +11,7 @@ use crate::access::links::{self, Purpose};
 use crate::access::pages::signing::Finish;
 use crate::access::pages::{Fields, chosen_subjects};
 use crate::access::passkeys::{self, Registrant};
+use crate::access::people::BAD_NAME;
 use crate::access::{connections, people};
 use crate::app::App;
 use crate::failure::Failure;
@@ -18,7 +19,6 @@ use crate::memory::PersonId;
 
 use view::Shown;
 
-const BAD_NAME: Failure = Failure::Refused("a name is 1 to 40 characters");
 const UNREACHABLE: Failure =
     Failure::Refused("this memory has no address that others can reach yet");
 

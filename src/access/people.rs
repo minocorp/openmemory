@@ -1,11 +1,14 @@
 use std::process::Command;
 
+use anyhow::Context;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::clock::Moment;
-use crate::memory::{PersonId, erase_private};
+use crate::failure::Failure;
+use crate::memory::{PersonId, Viewer, erase_private};
 
 const LONGEST_NAME: usize = 40;
+pub(crate) const BAD_NAME: Failure = Failure::Refused("a name is 1 to 40 characters");
 
 #[derive(Debug)]
 pub(crate) struct Person {
@@ -44,6 +47,15 @@ pub(crate) fn owner(db: &Connection) -> rusqlite::Result<Option<PersonId>> {
         |row| row.get(0),
     )
     .optional()
+}
+
+// The memory as the commands of this machine see it: all that its owner may.
+pub(crate) fn owner_viewer(db: &Connection) -> anyhow::Result<Viewer> {
+    let person = owner(db)?.context("nobody owns this memory yet; run `openmemory open` first")?;
+    Ok(Viewer {
+        person,
+        limits: None,
+    })
 }
 
 pub(crate) fn any(db: &Connection) -> rusqlite::Result<bool> {

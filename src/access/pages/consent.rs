@@ -9,13 +9,13 @@ use url::Url;
 use crate::access::browsers::Visitor;
 use crate::access::connections::{self, NewConnection};
 use crate::access::headers::content_policy;
-use crate::access::oauth::{self, Code, redirect};
+use crate::access::oauth::{self, Code};
 use crate::access::pages::{Fields, alone, chosen_subjects, subject_choice};
 use crate::access::people;
 use crate::access::secret::Secret;
 use crate::app::App;
+use crate::config::is_loopback;
 use crate::failure::Failure;
-use crate::memory::ME;
 
 use request::{Asked, asked, target};
 
@@ -50,13 +50,7 @@ pub(super) async fn consent_page(
     let (name, subjects) = app
         .run(move |app| {
             let view = app.memory().view(&visitor.viewer)?;
-            let mut subjects: Vec<String> = view
-                .holding()
-                .filter(|line| line.subject != ME && !line.is_note())
-                .map(|line| line.subject.clone())
-                .collect();
-            subjects.sort();
-            subjects.dedup();
+            let subjects = Vec::from_iter(view.shared_subjects());
             let person = people::get(&app.db().read(), visitor.viewer.person)?;
             Ok::<_, rusqlite::Error>((
                 person.map_or_else(String::new, |person| person.name),
@@ -104,7 +98,7 @@ fn consent(asked: &Asked, fields: &Fields, person: &str, subjects: &[String]) ->
     let url = Url::parse(&asked.redirect_uri).ok();
     let elsewhere = url
         .as_ref()
-        .filter(|url| !redirect::is_loopback(url))
+        .filter(|url| !is_loopback(url))
         .and_then(Url::host_str);
     let name: String = asked.client.name.chars().take(40).collect();
     html! {
@@ -173,7 +167,7 @@ pub(super) async fn decide(
         let name = fields
             .get("name")
             .and_then(people::clean_name)
-            .ok_or(Failure::Refused("a name is 1 to 40 characters"))?;
+            .ok_or(people::BAD_NAME)?;
         let limits = chosen_subjects(&fields)?;
         let code = approve(&app, &visitor, &asked, name, limits).await?;
         ("code", code.expose().to_owned())
@@ -203,7 +197,7 @@ async fn approve(
     app.run(move |app| {
         let place = Url::parse(&redirect_uri)
             .ok()
-            .filter(|url| !redirect::is_loopback(url))
+            .filter(|url| !is_loopback(url))
             .and_then(|url| url.host_str().map(str::to_owned))
             .unwrap_or_default();
         app.db().write(|tx| {

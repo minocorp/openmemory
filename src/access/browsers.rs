@@ -53,13 +53,9 @@ pub(crate) fn no_cookie(app: &App) -> String {
     set_cookie(app, "", 0)
 }
 
-fn is_https(app: &App) -> bool {
-    app.config().public_url.origin().starts_with("https:")
-}
-
 // A browser takes a __Host- cookie only from this very host, over https.
 fn cookie_name(app: &App) -> &'static str {
-    if is_https(app) {
+    if app.config().public_url.is_https() {
         "__Host-session"
     } else {
         "openmemory"
@@ -68,7 +64,11 @@ fn cookie_name(app: &App) -> &'static str {
 
 fn set_cookie(app: &App, value: &str, seconds: i64) -> String {
     let name = cookie_name(app);
-    let secure = if is_https(app) { "; Secure" } else { "" };
+    let secure = if app.config().public_url.is_https() {
+        "; Secure"
+    } else {
+        ""
+    };
     format!("{name}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age={seconds}{secure}")
 }
 

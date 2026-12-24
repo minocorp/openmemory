@@ -2,7 +2,6 @@ use axum::extract::{DefaultBodyLimit, FromRequest, Multipart, Request, State};
 use axum::response::Html;
 use axum::routing::{MethodRouter, get};
 use maud::html;
-use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 
 use crate::access::browsers::Visitor;
 use crate::app::App;
@@ -11,11 +10,11 @@ use crate::failure::Failure;
 use crate::web::page::{Frame, page};
 use crate::web::pieces::{plural, undo_button};
 use crate::web::screen;
+use crate::web::upload::{BROKEN, on_disk};
 
 const UPLOAD_BYTES: usize = 256 * 1024 * 1024;
 const PATH_BYTES: usize = 4096;
 const NAMED: usize = 100;
-const BROKEN: Failure = Failure::Refused("the upload did not arrive whole");
 
 pub(super) fn route() -> MethodRouter<App> {
     get(ask)
@@ -25,10 +24,8 @@ pub(super) fn route() -> MethodRouter<App> {
 
 fn framed(content: maud::Html) -> Html<String> {
     let frame = Frame {
-        title: Some("Bring your notes"),
-        query: Some(""),
         script: true,
-        ..Frame::default()
+        ..Frame::titled("Bring your notes")
     };
     page(frame, content)
 }
@@ -58,8 +55,7 @@ enum Upload {
 
 // Everything goes to disk first, so that no save waits for the network.
 async fn spool(app: &App, mut form: Multipart) -> Result<Upload, Failure> {
-    let data = app.config().data.clone();
-    let folder = data.clone();
+    let folder = app.config().data.clone();
     let mut files = app.run(move |_| Spool::new(&folder)).await?;
     let mut path = None;
     while let Some(mut field) = form.next_field().await.map_err(|_| BROKEN)? {
@@ -76,15 +72,10 @@ async fn spool(app: &App, mut form: Multipart) -> Result<Upload, Failure> {
                 }
             }
             "zip" => {
-                let folder = data.clone();
-                let file = app.run(move |_| tempfile::tempfile_in(folder)).await?;
-                let mut file = tokio::fs::File::from_std(file);
-                while let Some(piece) = field.chunk().await.map_err(|_| BROKEN)? {
-                    file.write_all(&piece).await?;
+                // The limit on the whole request is the only one an archive has.
+                if let Some((file, _)) = on_disk(app, field, u64::MAX).await? {
+                    return Ok(Upload::Zip(file));
                 }
-                file.flush().await?;
-                file.rewind().await?;
-                return Ok(Upload::Zip(file.into_std().await));
             }
             _ => {}
         }
