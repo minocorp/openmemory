@@ -20,7 +20,7 @@ const STRICT: ParseOptions = ParseOptions {
     allow_extended_string_escapes: false,
 };
 
-/// Puts `value` under `section.name`, keeping comments and every other entry.
+// Puts `value` under `section.name`, keeping comments and every other entry.
 pub(super) fn set(path: &Path, section: &str, name: &str, value: &Value) -> anyhow::Result<()> {
     let old = files::read(path)?;
     let text = old.as_deref().filter(|text| !text.trim().is_empty());
@@ -71,7 +71,7 @@ fn save(path: &Path, old: &str, root: &CstRootNode, object: &CstObject) -> anyho
     files::rewrite(path, Some(old), &new, Holds::Settings)
 }
 
-/// Puts `group` into the list of one event, in the place of an older one of ours.
+// Puts `group` into the list of one event, in the place of an older one of ours.
 pub(super) fn set_hook(path: &Path, event: &str, group: &Value) -> anyhow::Result<()> {
     let old = files::read(path)?;
     let text = old.as_deref().filter(|text| !text.trim().is_empty());

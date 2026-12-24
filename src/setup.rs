@@ -30,7 +30,6 @@ const FIRST: &str =
     "Say to one agent:  Remember that I send invoices on the last Friday of the month.";
 const THEN: &str = "Then ask another:  When do I send invoices?";
 
-/// Makes this machine keep the memory, and every agent found on it use it.
 pub async fn setup(config: Config) -> anyhow::Result<()> {
     let machine = Machine::here(config.data.clone())?;
     std::fs::create_dir_all(&machine.data)
@@ -92,7 +91,6 @@ pub async fn setup(config: Config) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Takes the service and every agent's entry away. The memory stays.
 pub fn remove(config: Config) -> anyhow::Result<()> {
     let machine = Machine::here(config.data)?;
     let keeper = Keeper::here();

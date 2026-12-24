@@ -77,7 +77,6 @@ impl Keeper {
     }
 }
 
-/// The wanted address if nobody else holds it, else the next one that is free.
 pub(super) async fn free_address(wanted: SocketAddr) -> anyhow::Result<SocketAddr> {
     // A service that was just stopped may still be closing.
     let until = Instant::now() + Duration::from_secs(5);

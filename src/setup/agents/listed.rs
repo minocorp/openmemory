@@ -7,7 +7,7 @@ use crate::setup::files::{self, Holds};
 use crate::setup::machine::Machine;
 use crate::setup::{json, rules};
 
-/// An agent that has no hooks here: one entry in its MCP file, two lines in its rules.
+// An agent that has no hooks here: one entry in its MCP file, two lines in its rules.
 #[derive(Debug)]
 pub(crate) struct Listed {
     pub(super) name: &'static str,

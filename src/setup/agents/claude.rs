@@ -37,7 +37,6 @@ pub(super) fn disconnect(machine: &Machine) -> anyhow::Result<()> {
     files::remove_folder(&folder(machine))
 }
 
-/// The four files of the plugin: the list it is installed from, its name, the server and the hooks.
 fn write(machine: &Machine, endpoint: &Endpoint<'_>) -> anyhow::Result<()> {
     let folder = folder(machine);
     let version = env!("CARGO_PKG_VERSION");

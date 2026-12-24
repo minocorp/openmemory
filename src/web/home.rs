@@ -6,6 +6,7 @@ use serde::Deserialize;
 use crate::access::browsers::Visitor;
 use crate::app::App;
 use crate::clock::Moment;
+use crate::copies;
 use crate::failure::Failure;
 use crate::memory::{ChangeId, Line, WEB};
 use crate::told::{date, title, told};
@@ -57,6 +58,9 @@ fn home(mut screen: Screen<'_>, done: Option<ChangeId>) -> Result<Html<String>, 
     let trash = forgotten::count(view);
     let content = html! {
         div.home {
+            @if let Some(warning) = copies::warning(screen.app.config()) {
+                div.note role="alert" { (warning) }
+            }
             @if let Some(done) = done { (notice(&screen, done)) }
             @if let Some(since) = since {
                 h1 { (headline(&news)) }

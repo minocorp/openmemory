@@ -6,7 +6,6 @@ use anyhow::Context;
 
 use crate::access::people::clean_name;
 
-/// Where this person's things are on this machine.
 #[derive(Debug, Clone)]
 pub(super) struct Machine {
     pub(super) home: PathBuf,

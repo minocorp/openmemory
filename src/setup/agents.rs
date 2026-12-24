@@ -68,7 +68,6 @@ impl Agent {
     }
 }
 
-/// The memory as one agent reaches it.
 pub(super) struct Endpoint<'a> {
     pub(super) address: &'a str,
     pub(super) token: &'a str,

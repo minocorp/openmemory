@@ -47,7 +47,6 @@ pub(super) fn start(machine: &Machine, program: &Path) -> anyhow::Result<()> {
     call(&["restart", UNIT])
 }
 
-/// Whether the service stays when nobody is logged in, asking for it if not.
 pub(super) fn lingers() -> bool {
     let Ok(user) = user_id() else {
         return false;

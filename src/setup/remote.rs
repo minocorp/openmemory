@@ -18,7 +18,6 @@ struct Tokens {
     tokens: HashMap<String, String>,
 }
 
-/// The script behind the one command that a second machine pastes.
 pub fn connect_script(origin: &str, code: &str) -> String {
     let code: String = code
         .chars()
