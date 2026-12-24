@@ -40,7 +40,7 @@ pub(super) fn settle(partial: &Path, to: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-pub(super) fn remove(path: &Path) -> anyhow::Result<()> {
+pub(crate) fn remove(path: &Path) -> anyhow::Result<()> {
     match std::fs::remove_file(path) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
             Err(error).with_context(|| format!("remove {}", path.display()))
