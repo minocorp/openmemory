@@ -53,6 +53,8 @@ CREATE TABLE connection (
   agent TEXT NOT NULL,
   place TEXT NOT NULL,
   token_hash TEXT UNIQUE,
+  client TEXT REFERENCES client (id),
+  refresh_key TEXT,
   limited INTEGER NOT NULL DEFAULT 0,
   made_at TEXT NOT NULL,
   used_at TEXT
@@ -69,4 +71,48 @@ CREATE TABLE browser (
   person INTEGER NOT NULL REFERENCES person (id),
   made_at TEXT NOT NULL,
   used_at TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE passkey (
+  id TEXT PRIMARY KEY,
+  person INTEGER NOT NULL REFERENCES person (id),
+  credential TEXT NOT NULL,
+  made_at TEXT NOT NULL,
+  used_at TEXT
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE link (
+  hash TEXT PRIMARY KEY,
+  purpose TEXT NOT NULL,
+  person INTEGER REFERENCES person (id),
+  expires_at TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE client (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  redirect_uris TEXT NOT NULL,
+  made_at TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE code (
+  hash TEXT PRIMARY KEY,
+  connection INTEGER NOT NULL REFERENCES connection (id) ON DELETE CASCADE,
+  redirect_uri TEXT NOT NULL,
+  challenge TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  used_at TEXT
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE refresh_token (
+  hash TEXT PRIMARY KEY,
+  connection INTEGER NOT NULL REFERENCES connection (id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL,
+  used_at TEXT
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE access_token (
+  hash TEXT PRIMARY KEY,
+  connection INTEGER NOT NULL REFERENCES connection (id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL
 ) STRICT, WITHOUT ROWID;
