@@ -115,7 +115,7 @@ fn notice(screen: &Screen<'_>, done: ChangeId) -> Markup {
         return Markup::default();
     };
     let change = event.change;
-    let whose = if change.agent == WEB {
+    let whose = if &*change.agent == WEB {
         "Your change".to_owned()
     } else {
         format!("The save by {}", change.agent)

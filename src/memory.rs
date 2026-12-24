@@ -33,7 +33,7 @@ const FORGOTTEN_DAYS: i64 = 30;
 pub(crate) struct Memory {
     db: Arc<Db>,
     watch: Mutex<rusqlite::Connection>,
-    latest: Mutex<Option<(i64, Arc<Snapshot>)>>,
+    latest: Mutex<(Option<i64>, Arc<Snapshot>)>,
 }
 
 impl Memory {
@@ -42,7 +42,7 @@ impl Memory {
         Ok(Self {
             db,
             watch: Mutex::new(watch),
-            latest: Mutex::new(None),
+            latest: Mutex::default(),
         })
     }
 
@@ -51,14 +51,10 @@ impl Memory {
         let watch = self.watch.lock().unwrap_or_else(PoisonError::into_inner);
         let version = watch.query_row("PRAGMA data_version", [], |row| row.get(0))?;
         let mut latest = self.latest.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((seen, snapshot)) = latest.as_ref()
-            && *seen == version
-        {
-            return Ok(Arc::clone(snapshot));
+        if latest.0 != Some(version) {
+            *latest = (Some(version), Arc::new(Snapshot::load(&watch, &latest.1)?));
         }
-        let snapshot = Arc::new(Snapshot::load(&watch)?);
-        *latest = Some((version, Arc::clone(&snapshot)));
-        Ok(snapshot)
+        Ok(Arc::clone(&latest.1))
     }
 
     pub(crate) fn view(&self, viewer: &Viewer) -> rusqlite::Result<View> {
@@ -96,8 +92,9 @@ impl Memory {
         agent: &str,
         work: impl FnOnce(&mut Writing<'_>) -> Result<T, E>,
     ) -> Result<T, E> {
+        let earlier = self.snapshot()?;
         let (out, erased) = self.db.write(|tx| {
-            let mut writing = Writing::begin(tx, viewer, agent)?;
+            let mut writing = Writing::begin(tx, viewer, agent, &earlier)?;
             let out = work(&mut writing)?;
             Ok::<_, E>((out, writing.erased))
         })?;

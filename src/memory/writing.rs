@@ -26,13 +26,14 @@ impl<'tx> Writing<'tx> {
         tx: &'tx Connection,
         viewer: &Viewer,
         agent: &str,
+        earlier: &Snapshot,
     ) -> rusqlite::Result<Self> {
         Ok(Self {
             tx,
             viewer: viewer.clone(),
             agent: agent.to_owned(),
             change: OnceCell::new(),
-            view: look(tx, viewer)?,
+            view: look(tx, viewer, earlier)?,
             erased: false,
         })
     }
@@ -46,7 +47,7 @@ impl<'tx> Writing<'tx> {
     }
 
     fn look_again(&mut self) -> rusqlite::Result<()> {
-        self.view = look(self.tx, &self.viewer)?;
+        self.view = look(self.tx, &self.viewer, &self.view.snapshot)?;
         Ok(())
     }
 
@@ -189,10 +190,10 @@ impl<'tx> Writing<'tx> {
     }
 }
 
-fn look(db: &Connection, viewer: &Viewer) -> rusqlite::Result<View> {
+fn look(db: &Connection, viewer: &Viewer, earlier: &Snapshot) -> rusqlite::Result<View> {
     Ok(View {
         viewer: viewer.clone(),
-        snapshot: Arc::new(Snapshot::load(db)?),
+        snapshot: Arc::new(Snapshot::load(db, earlier)?),
     })
 }
 

@@ -43,7 +43,7 @@ pub(crate) fn told(view: &View, line: &Line, you: &str) -> String {
         capitalized(view.name_of(line.person))
     };
     let at = date(line.at);
-    match line.agent.as_str() {
+    match &*line.agent {
         IMPORT => format!("From a file, {at}"),
         WEB => format!("{who}, on this page, {at}"),
         agent => format!("{who} told {agent}, {at}"),

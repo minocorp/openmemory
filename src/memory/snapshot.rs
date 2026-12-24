@@ -1,60 +1,64 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
-use rusqlite::Connection;
+use rusqlite::{Connection, Row};
 
-use crate::memory::line::{Change, ChangeId, Line, LineId, PersonId, State};
+use crate::memory::line::{Change, ChangeId, Line, LineId, PersonId, Said, State};
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(crate) struct Snapshot {
+    // Both in the order of their ids.
     lines: Vec<Line>,
-    places: HashMap<LineId, usize>,
-    changes: HashMap<ChangeId, Change>,
+    changes: Vec<Change>,
     people: HashMap<PersonId, String>,
 }
 
 impl Snapshot {
-    pub(super) fn load(db: &Connection) -> rusqlite::Result<Self> {
-        let changes = changes(db)?;
-        let undone = |id: ChangeId| changes.get(&id).is_some_and(|change| change.undone);
-        let mut lines = lines(db)?;
-        for line in &mut lines {
-            let forgotten = line.forgotten_by.is_some_and(|by| !undone(by));
-            if forgotten || undone(line.change) {
+    // Thousands of lines are read again after every save, so what `earlier` holds is taken from there.
+    pub(super) fn load(db: &Connection, earlier: &Self) -> rusqlite::Result<Self> {
+        let mut agents = Agents::default();
+        let mut now = Self {
+            lines: Vec::new(),
+            changes: changes(db, &mut agents)?,
+            people: people(db)?,
+        };
+        now.lines = lines(db, earlier, &mut agents)?;
+        for place in 0..now.lines.len() {
+            let removed = now.lines.get(place).is_some_and(|line| {
+                now.is_undone(line.change) || line.forgotten_by.is_some_and(|by| !now.is_undone(by))
+            });
+            if removed && let Some(line) = now.lines.get_mut(place) {
                 line.state = State::Removed;
             }
         }
-        let places: HashMap<LineId, usize> = lines
-            .iter()
-            .enumerate()
-            .map(|(place, line)| (line.id, place))
-            .collect();
-        for (old_id, by_id) in endings(db)? {
-            let Some(&old) = places.get(&old_id) else {
-                continue;
-            };
-            let by = places.get(&by_id).copied();
-            // Only undoing the save that ended a line brings it back; forgetting or erasing that save does not.
-            let ender_undone = by
-                .and_then(|by| lines.get(by))
-                .is_some_and(|by| undone(by.change));
-            if let Some(by) = by.and_then(|by| lines.get_mut(by)) {
-                by.ended.push(old_id);
+        for (old, by) in endings(db)? {
+            now.end(old, by);
+        }
+        Ok(now)
+    }
+
+    fn end(&mut self, old: LineId, by: LineId) {
+        let Some(old_place) = self.place(old) else {
+            return;
+        };
+        let by_place = self.place(by);
+        // Only undoing the save that ended a line brings it back; forgetting or erasing that save does not.
+        let ender_undone = self.line(by).is_some_and(|by| self.is_undone(by.change));
+        if let Some(by) = by_place.and_then(|place| self.lines.get_mut(place)) {
+            by.ended.push(old);
+        }
+        if let Some(line) = self.lines.get_mut(old_place) {
+            if by_place.is_some() {
+                line.enders.push(by);
             }
-            if let Some(old) = lines.get_mut(old) {
-                if by.is_some() {
-                    old.enders.push(by_id);
-                }
-                if old.state == State::Now && !ender_undone {
-                    old.state = State::Over;
-                }
+            if line.state == State::Now && !ender_undone {
+                line.state = State::Over;
             }
         }
-        Ok(Self {
-            lines,
-            places,
-            changes,
-            people: people(db)?,
-        })
+    }
+
+    fn place(&self, id: LineId) -> Option<usize> {
+        self.lines.binary_search_by_key(&id, |line| line.id).ok()
     }
 
     pub(super) fn lines(&self) -> &[Line] {
@@ -62,13 +66,12 @@ impl Snapshot {
     }
 
     pub(super) fn line(&self, id: LineId) -> Option<&Line> {
-        self.places
-            .get(&id)
-            .and_then(|&place| self.lines.get(place))
+        self.lines.get(self.place(id)?)
     }
 
     pub(super) fn change(&self, id: ChangeId) -> Option<&Change> {
-        self.changes.get(&id)
+        let place = self.changes.binary_search_by_key(&id, |change| change.id);
+        self.changes.get(place.ok()?)
     }
 
     pub(super) fn is_undone(&self, id: ChangeId) -> bool {
@@ -80,51 +83,78 @@ impl Snapshot {
     }
 }
 
-fn lines(db: &Connection) -> rusqlite::Result<Vec<Line>> {
-    db.prepare_cached(
+#[derive(Default)]
+struct Agents(HashSet<Arc<str>>);
+
+impl Agents {
+    fn name(&mut self, name: &str) -> Arc<str> {
+        if let Some(known) = self.0.get(name) {
+            return Arc::clone(known);
+        }
+        let name: Arc<str> = name.into();
+        self.0.insert(Arc::clone(&name));
+        name
+    }
+}
+
+fn lines(db: &Connection, earlier: &Snapshot, agents: &mut Agents) -> rusqlite::Result<Vec<Line>> {
+    let mut lines = Vec::with_capacity(earlier.lines.len() + 8);
+    let mut query = db.prepare_cached(
         "SELECT id, subject, label, CASE WHEN agent = 'import' THEN '' ELSE text END, why,
-                unfinished, person, agent, at, change, forgotten_by, filename
+                unfinished, person, agent, at, change, filename, forgotten_by
          FROM line
          ORDER BY id",
-    )?
-    .query_map([], |row| {
-        Ok(Line {
-            id: row.get(0)?,
-            subject: row.get(1)?,
-            label: row.get(2)?,
-            text: row.get(3)?,
-            why: row.get(4)?,
-            unfinished: row.get(5)?,
-            person: row.get(6)?,
-            agent: row.get(7)?,
-            at: row.get(8)?,
-            change: row.get(9)?,
-            forgotten_by: row.get(10)?,
-            filename: row.get(11)?,
+    )?;
+    let mut rows = query.query([])?;
+    while let Some(row) = rows.next()? {
+        let subject = row.get_ref(1)?.as_str()?;
+        let said = match earlier.line(row.get(0)?) {
+            Some(known) if known.subject == subject => Arc::clone(&known.said),
+            _ => Arc::new(said(row, agents)?),
+        };
+        lines.push(Line {
+            said,
+            forgotten_by: row.get(11)?,
             state: State::Now,
             ended: Vec::new(),
             enders: Vec::new(),
+        });
+    }
+    Ok(lines)
+}
+
+fn said(row: &Row<'_>, agents: &mut Agents) -> rusqlite::Result<Said> {
+    Ok(Said {
+        id: row.get(0)?,
+        subject: row.get(1)?,
+        label: row.get(2)?,
+        text: row.get(3)?,
+        why: row.get(4)?,
+        unfinished: row.get(5)?,
+        person: row.get(6)?,
+        agent: agents.name(row.get_ref(7)?.as_str()?),
+        at: row.get(8)?,
+        change: row.get(9)?,
+        filename: row.get(10)?,
+    })
+}
+
+fn changes(db: &Connection, agents: &mut Agents) -> rusqlite::Result<Vec<Change>> {
+    db.prepare_cached(
+        "SELECT id, person, agent, at, undone_at IS NOT NULL
+         FROM change
+         ORDER BY id",
+    )?
+    .query_map([], |row| {
+        Ok(Change {
+            id: row.get(0)?,
+            person: row.get(1)?,
+            agent: agents.name(row.get_ref(2)?.as_str()?),
+            at: row.get(3)?,
+            undone: row.get(4)?,
         })
     })?
     .collect()
-}
-
-fn changes(db: &Connection) -> rusqlite::Result<HashMap<ChangeId, Change>> {
-    db.prepare_cached("SELECT id, person, agent, at, undone_at IS NOT NULL FROM change")?
-        .query_map([], |row| {
-            let id = row.get(0)?;
-            Ok((
-                id,
-                Change {
-                    id,
-                    person: row.get(1)?,
-                    agent: row.get(2)?,
-                    at: row.get(3)?,
-                    undone: row.get(4)?,
-                },
-            ))
-        })?
-        .collect()
 }
 
 fn endings(db: &Connection) -> rusqlite::Result<Vec<(LineId, LineId)>> {
