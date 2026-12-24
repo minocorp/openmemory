@@ -35,10 +35,8 @@ pub(super) async fn render(
     let local = app.config().public_url.is_local();
     let address = app.config().public_url.join("/mcp");
     let frame = Frame {
-        title: Some("Access"),
-        query: Some(""),
         script: true,
-        ..Frame::default()
+        ..Frame::titled("Access")
     };
     Ok(page(
         frame,

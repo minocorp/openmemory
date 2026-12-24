@@ -1,5 +1,5 @@
 use axum::extract::{Form, Query, State};
-use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::response::{IntoResponse, Redirect, Response};
 use maud::html;
 use serde::Deserialize;
 
@@ -54,15 +54,6 @@ fn doomed(view: &View, asked: &Asked) -> Option<Doomed> {
     })
 }
 
-fn framed(content: maud::Html) -> Html<String> {
-    let frame = Frame {
-        title: Some("Erase"),
-        query: Some(""),
-        ..Frame::default()
-    };
-    page(frame, content)
-}
-
 pub(super) async fn ask(
     State(app): State<App>,
     visitor: Visitor,
@@ -98,7 +89,7 @@ pub(super) async fn ask(
                 }
             }
         };
-        Ok(framed(content).into_response())
+        Ok(page(Frame::titled("Erase"), content).into_response())
     })
     .await
 }
@@ -130,7 +121,7 @@ pub(super) async fn erase(
                 a.button href="/" { "Back to the memory" }
             }
         };
-        Ok(framed(content).into_response())
+        Ok(page(Frame::titled("Erase"), content).into_response())
     })
     .await
 }

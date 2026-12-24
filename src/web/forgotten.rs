@@ -77,12 +77,7 @@ pub(super) async fn show(
             }
             (paged.turns("/forgotten"))
         };
-        let frame = Frame {
-            title: Some("Forgotten"),
-            query: Some(""),
-            ..Frame::default()
-        };
-        Ok(page(frame, content))
+        Ok(page(Frame::titled("Forgotten"), content))
     })
     .await
 }

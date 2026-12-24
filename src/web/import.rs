@@ -24,10 +24,8 @@ pub(super) fn route() -> MethodRouter<App> {
 
 fn framed(content: maud::Html) -> Html<String> {
     let frame = Frame {
-        title: Some("Bring your notes"),
-        query: Some(""),
         script: true,
-        ..Frame::default()
+        ..Frame::titled("Bring your notes")
     };
     page(frame, content)
 }
