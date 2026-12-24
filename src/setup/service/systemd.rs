@@ -95,6 +95,7 @@ mod tests {
         let machine = Machine {
             home: "/home/a".into(),
             data: "/home/a/my memory".into(),
+            variable: |_| None,
         };
         let text = unit(&machine, Path::new("/home/a/.local/bin/openmemory"));
         assert!(text.contains("ExecStart=\"/home/a/.local/bin/openmemory\" serve\n"));

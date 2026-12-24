@@ -21,6 +21,12 @@ pub(crate) struct Writing<'tx> {
     pub(super) erased: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Turn {
+    Undone,
+    Standing,
+}
+
 impl<'tx> Writing<'tx> {
     pub(super) fn begin(
         tx: &'tx Connection,
@@ -133,11 +139,6 @@ impl<'tx> Writing<'tx> {
         Ok(())
     }
 
-    pub(crate) fn end_with(&mut self, by: LineId, olds: &[LineId]) -> rusqlite::Result<()> {
-        self.end(by, olds)?;
-        self.look_again()
-    }
-
     pub(crate) fn forget(&mut self, lines: &[LineId]) -> rusqlite::Result<()> {
         let change = self.change()?;
         for &line in lines {
@@ -174,17 +175,17 @@ impl<'tx> Writing<'tx> {
     }
 
     // Somebody else's save can be undone only if it holds nothing of theirs that is private.
-    pub(crate) fn toggle(&mut self, id: ChangeId) -> rusqlite::Result<bool> {
-        if !self.view.may_toggle(id) {
+    pub(crate) fn turn(&mut self, id: ChangeId, to: Turn) -> rusqlite::Result<bool> {
+        if !self.view.may_turn(id) {
             return Ok(false);
         }
+        let undone_at = match to {
+            Turn::Undone => Some(Moment::now()),
+            Turn::Standing => None,
+        };
         self.tx
-            .prepare_cached(
-                "UPDATE change
-                 SET undone_at = CASE WHEN undone_at IS NULL THEN ?1 END
-                 WHERE id = ?2",
-            )?
-            .execute(params![Moment::now(), id])?;
+            .prepare_cached("UPDATE change SET undone_at = ?1 WHERE id = ?2")?
+            .execute(params![undone_at, id])?;
         self.look_again()?;
         Ok(true)
     }
@@ -218,8 +219,26 @@ pub(crate) fn erase_private(db: &Connection, person: PersonId) -> rusqlite::Resu
 
 pub(super) fn erase(db: &Connection, id: LineId) -> rusqlite::Result<()> {
     index::remove(db, id)?;
-    db.prepare_cached("DELETE FROM ending WHERE line = ?1")?
-        .execute([id])?;
+    // What stood before the erased line now leads to what came after it.
+    db.prepare_cached(
+        "INSERT OR IGNORE INTO ending (line, by)
+         SELECT before.line, after.by
+         FROM ending AS before
+         JOIN ending AS after ON after.line = before.by
+         WHERE before.by = ?1",
+    )?
+    .execute([id])?;
+    // An undone line had let go of what it ended, and must not take hold of it again by leaving.
+    db.prepare_cached(
+        "DELETE FROM ending
+         WHERE line = ?1 OR (by = ?1 AND EXISTS (
+           SELECT 1
+           FROM line
+           JOIN change ON change.id = line.change
+           WHERE line.id = ?1 AND change.undone_at IS NOT NULL
+         ))",
+    )?
+    .execute([id])?;
     db.prepare_cached("DELETE FROM line WHERE id = ?1")?
         .execute([id])?;
     Ok(())

@@ -5,7 +5,7 @@ use maud::html;
 
 use crate::access::browsers::Visitor;
 use crate::app::App;
-use crate::bring::{BringError, Brought, Spool, bring, zipped};
+use crate::bring::{BringError, Brought, Reason, Spool, bring, zipped};
 use crate::failure::Failure;
 use crate::web::page::{Frame, page};
 use crate::web::pieces::{plural, undo_button};
@@ -111,16 +111,13 @@ async fn receive(
     .await
 }
 
-fn left_out(one: &str, more: &str, paths: &[String]) -> maud::Html {
-    let why = if paths.len() == 1 { one } else { more };
+fn left_out(reason: Reason, paths: &[String]) -> maud::Html {
     html! {
-        @if !paths.is_empty() {
-            div.note.problem {
-                div {
-                    p { b { (plural(paths.len(), "file")) " left out" } " " (why) }
-                    ul { @for path in paths.iter().take(NAMED) { li { (path) } } }
-                    @if paths.len() > NAMED { p.dim { "and " (paths.len() - NAMED) " more" } }
-                }
+        div.note.problem {
+            div {
+                p { b { (plural(paths.len(), "file")) " left out" } ": " (reason.why()) }
+                ul { @for path in paths.iter().take(NAMED) { li { (path) } } }
+                @if paths.len() > NAMED { p.dim { "and " (paths.len() - NAMED) " more" } }
             }
         }
     }
@@ -128,7 +125,7 @@ fn left_out(one: &str, more: &str, paths: &[String]) -> maud::Html {
 
 fn report(brought: &Brought) -> maud::Html {
     let found = brought.stored + brought.unchanged;
-    let found = found + brought.secrets.len() + brought.unreadable.len();
+    let found = found + brought.left_out.values().map(Vec::len).sum::<usize>();
     html! {
         div.first {
             h1 {
@@ -136,12 +133,7 @@ fn report(brought: &Brought) -> maud::Html {
                 @else { (plural(brought.stored, "file")) " brought in" }
             }
             @if brought.unchanged > 0 { p { (brought.unchanged) " already here." } }
-            (left_out("because it holds a secret:", "because they hold a secret:", &brought.secrets))
-            (left_out(
-                "because it is not text, or larger than 5 MB:",
-                "because they are not text, or larger than 5 MB:",
-                &brought.unreadable,
-            ))
+            @for (&reason, paths) in &brought.left_out { (left_out(reason, paths)) }
             div.line {
                 a.button href="/" { "Open the memory" }
                 a.button href="/import" { "Bring more" }

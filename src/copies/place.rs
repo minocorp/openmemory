@@ -122,6 +122,16 @@ impl Place {
         sent
     }
 
+    // From now on only this memory sends here: the machine it was brought back from must not.
+    pub(super) async fn hand_over(&self, identity: &str) -> anyhow::Result<()> {
+        let store = self.store()?;
+        store
+            .put(&OWNER.into(), identity.to_owned().into())
+            .await
+            .with_context(|| format!("write to {}", self.name))?;
+        Ok(())
+    }
+
     // A new, empty machine pointed at the same place must not write over what it could restore.
     async fn claim(&self, store: &dyn ObjectStore, database: &Path) -> anyhow::Result<()> {
         let ours: String =

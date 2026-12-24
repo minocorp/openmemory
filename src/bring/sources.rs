@@ -2,6 +2,7 @@ use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
+use encoding_rs::EUC_KR;
 use zip::ZipArchive;
 
 use crate::bring::{Entry, NOTE_BYTES, is_note_name};
@@ -46,12 +47,17 @@ pub(crate) fn zipped<R: Read + Seek>(archive: &mut ZipArchive<R>) -> impl Iterat
             Ok(entry) => entry,
             Err(error) => return Some(Err(io::Error::other(error))),
         };
-        let name = match entry.name() {
-            Ok(name) => name.into_owned(),
-            Err(error) => return Some(Err(io::Error::other(error))),
-        };
+        let name = decoded(entry.name_raw());
         (!entry.is_dir() && is_note_name(&name)).then(|| Ok((name, limited(entry)?)))
     })
+}
+
+// Explorer on a Korean Windows writes names in its own encoding and does not say so.
+fn decoded(name: &[u8]) -> String {
+    match std::str::from_utf8(name) {
+        Ok(name) => name.to_owned(),
+        Err(_) => EUC_KR.decode_without_bom_handling(name).0.into_owned(),
+    }
 }
 
 // Files sent by a browser wait on disk until all have arrived.

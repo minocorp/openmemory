@@ -21,6 +21,7 @@ multiple-versions = "deny"
 wildcards = "deny"
 allow-wildcard-paths = true
 skip = [
+    { crate = "spin@0.9.9", reason = "multer through axum" },
     { crate = "base64@0.21.7", reason = "webauthn-rs" },
     { crate = "crypto-common@0.1.7", reason = "object_store and rmcp use RustCrypto 0.10" },
     { crate = "digest@0.10.7", reason = "object_store and rmcp use RustCrypto 0.10" },

@@ -3,7 +3,7 @@ use maud::{Html, html};
 use regex::{Regex, RegexBuilder};
 use url::form_urlencoded::byte_serialize;
 
-use crate::memory::{ChangeId, IMPORT, Line, State, View, WEB};
+use crate::memory::{ChangeId, IMPORT, Line, State, Turn, View, WEB};
 use crate::told::{capitalized, date, told, value};
 
 const LONG_TEXT: usize = 2000;
@@ -57,9 +57,14 @@ pub(super) fn file_link(line: &Line) -> Html {
 }
 
 pub(super) fn undo_button(change: ChangeId, label: &str, about: &str) -> Html {
+    turn_button(change, label, about, Turn::Undone)
+}
+
+pub(super) fn turn_button(change: ChangeId, label: &str, about: &str, to: Turn) -> Html {
     html! {
         form method="post" action="/undo" {
             input type="hidden" name="change" value=(change);
+            @if to == Turn::Standing { input type="hidden" name="back" value="1"; }
             button aria-label={ (label) ": " (about) } { (label) }
         }
     }

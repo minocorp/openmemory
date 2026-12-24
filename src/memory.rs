@@ -25,7 +25,7 @@ pub(crate) use secrets::secret_in;
 use snapshot::Snapshot;
 pub(crate) use view::{Event, View, Viewer};
 pub(crate) use words::{composed, folder_name, spelled};
-pub(crate) use writing::{Writing, erase_private};
+pub(crate) use writing::{Turn, Writing, erase_private};
 
 const FORGOTTEN_DAYS: i64 = 30;
 
@@ -52,7 +52,9 @@ impl Memory {
         let version = watch.query_row("PRAGMA data_version", [], |row| row.get(0))?;
         let mut latest = self.latest.lock().unwrap_or_else(PoisonError::into_inner);
         if latest.0 != Some(version) {
-            *latest = (Some(version), Arc::new(Snapshot::load(&watch, &latest.1)?));
+            // All of it is read as of one moment, also while somebody is saving.
+            let moment = watch.unchecked_transaction()?;
+            *latest = (Some(version), Arc::new(Snapshot::load(&moment, &latest.1)?));
         }
         Ok(Arc::clone(&latest.1))
     }

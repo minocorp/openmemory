@@ -103,6 +103,7 @@ mod tests {
         let machine = Machine {
             home: folder.to_owned(),
             data: folder.join("my data"),
+            variable: |_| None,
         };
         let token = machine.data.join("tokens/codex");
         (machine, token)

@@ -8,13 +8,13 @@ use crate::app::App;
 use crate::clock::Moment;
 use crate::copies;
 use crate::failure::Failure;
-use crate::memory::{ChangeId, Line, WEB};
+use crate::memory::{ChangeId, Line, Turn, WEB};
 use crate::told::{date, title, told};
 use crate::web::changed::changed;
 use crate::web::long::some_then_more;
 use crate::web::news::News;
 use crate::web::page::{Frame, page};
-use crate::web::pieces::{fact, label_of, link, plural, undo_button};
+use crate::web::pieces::{fact, label_of, link, plural, turn_button, undo_button};
 use crate::web::rest::Rest;
 use crate::web::{Screen, first, forgotten, screen, search};
 
@@ -163,8 +163,12 @@ fn notice(screen: &Screen<'_>, done: ChangeId) -> Markup {
                 @if change.undone { " is out of memory. Everything else stays." }
                 @else { " is in memory again." }
             }
-            @if view.may_toggle(done) {
-                (undo_button(done, if change.undone { "Put it back" } else { "Undo" }, &whose))
+            @if view.may_turn(done) {
+                @if change.undone {
+                    (turn_button(done, "Put it back", &whose, Turn::Standing))
+                } @else {
+                    (undo_button(done, "Undo", &whose))
+                }
             }
         }
     }
@@ -229,7 +233,7 @@ pub(super) fn brought(screen: &Screen<'_>, news: &News<'_>) -> Markup {
                         div.lead { b { "From files" } }
                         div.by {
                             span { (date(change.at)) }
-                            @if screen.view.may_toggle(change.id) {
+                            @if screen.view.may_turn(change.id) {
                                 (undo_button(change.id, "Undo", "the files brought in"))
                             }
                         }

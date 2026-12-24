@@ -259,12 +259,15 @@ fn a_session_starts_with_the_memory_and_hears_what_is_saved_later() {
 }
 
 #[test]
-fn a_file_brought_in_is_not_put_in_front_of_a_message() {
+fn a_file_brought_in_is_named_and_not_quoted_in_front_of_a_message() {
     let desk = Desk::new();
     let start = json!({"hook_event_name": "SessionStart", "session_id": "a", "cwd": "/work/atlas"});
     desk.hook(desk.mino, start);
     desk.bring_in("articles/payroll", "How payroll tax is filed every month");
     let prompt = json!({"hook_event_name": "UserPromptSubmit", "session_id": "a", "prompt": "how is payroll tax filed?"});
+    let answer = desk.hook(desk.mino, prompt.clone());
+    assert!(answer.starts_with("Notes in memory that may answer this message"));
+    assert!(answer.contains("\n#1 articles/payroll\n") && !answer.contains("every month"));
     assert!(
         desk.hook(desk.mino, prompt)
             .starts_with("Memory: if this message")

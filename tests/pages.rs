@@ -82,7 +82,8 @@ async fn home_shows_old_and_new_and_one_save_can_be_undone() -> Outcome {
     assert!(acme.says("450,000 KRW") && !acme.says("600,000"));
     assert!(mino.get("/s?name=Birch").await?.says("green"));
 
-    mino.post("/undo", &[("change", &change.to_string())])
+    assert!(home.body().contains("name=\"back\""));
+    mino.post("/undo", &[("change", &change.to_string()), ("back", "1")])
         .await?;
     assert!(mino.get("/s?name=Acme").await?.says("600,000 KRW"));
     Ok(())

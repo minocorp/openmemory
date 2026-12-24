@@ -87,7 +87,7 @@ async fn a_folder_from_the_browser_arrives_and_secrets_stay_out() -> Outcome {
         )
         .await?;
     assert!(page.says("2 files brought in"), "{}", page.body());
-    assert!(page.says("because it holds a secret") && page.says("keys.md"));
+    assert!(page.says("a secret inside") && page.says("keys.md"));
     assert!(page.says("picture.txt"));
     let stored = subjects(&memory)?;
     assert_eq!(
@@ -185,5 +185,58 @@ async fn the_command_brings_a_folder() -> Outcome {
             ("deep/er/a.md".to_owned(), "one".to_owned()),
         ]
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_export_brought_in_again_keeps_private_lines_private() -> Outcome {
+    let memory = Memory::new()?;
+    let mino = &memory.mino;
+    mino.told("me", "salary", "I pay myself 3,000,000").await?;
+    let export = mino.get("/export").await?;
+    let files = unzipped(&export.bytes)?;
+    let other = Memory::new()?;
+    let ada = other.another("ada")?;
+    let texts: Vec<(String, String)> = files
+        .into_iter()
+        .map(|(n, c)| (n, String::from_utf8_lossy(&c).into_owned()))
+        .collect();
+    let zip = zip_of(
+        &texts
+            .iter()
+            .map(|(a, b)| (a.as_str(), b.as_str()))
+            .collect::<Vec<_>>(),
+    )?;
+    other
+        .mino
+        .upload("/import", &[Part::File("zip", "x.zip", &zip)])
+        .await?;
+    let seen = ada.get("/?q=salary").await?;
+    assert!(
+        !seen.says("3,000,000"),
+        "another person reads the owner's private line"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_zip_from_korean_windows_keeps_its_names() -> Outcome {
+    let memory = Memory::new()?;
+    // "메모.md" in CP949 without the UTF-8 flag, as Explorer writes it
+    let mut zip = zip_of(&[("XXXX.md", "hello")])?;
+    let name: &[u8] = &[0xB8, 0xDE, 0xB8, 0xF0];
+    for i in 0..zip.len() - 4 {
+        if &zip[i..i + 4] == b"XXXX" {
+            zip[i..i + 4].copy_from_slice(name);
+        }
+    }
+    memory
+        .mino
+        .upload("/import", &[Part::File("zip", "w.zip", &zip)])
+        .await?;
+    let subject: String = memory
+        .database()?
+        .query_row("SELECT subject FROM line", [], |r| r.get(0))?;
+    assert_eq!(subject, "메모.md");
     Ok(())
 }
