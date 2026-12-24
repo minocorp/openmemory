@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use anyhow::Context;
 
+use crate::access::Access;
 use crate::agent::Agents;
 use crate::config::Config;
 use crate::db::{self, Db};
@@ -17,6 +18,7 @@ struct Parts {
     db: Arc<Db>,
     memory: Arc<Memory>,
     agents: Agents,
+    access: Access,
 }
 
 impl App {
@@ -29,6 +31,7 @@ impl App {
         let memory = Arc::new(Memory::new(Arc::clone(&db), watch));
         Ok(Self(Arc::new(Parts {
             agents: Agents::new(Arc::clone(&memory)),
+            access: Access::new(&config),
             config,
             db,
             memory,
@@ -49,6 +52,10 @@ impl App {
 
     pub(crate) fn agents(&self) -> &Agents {
         &self.0.agents
+    }
+
+    pub(crate) fn access(&self) -> &Access {
+        &self.0.access
     }
 
     // The database answers within milliseconds but blocks its thread meanwhile.

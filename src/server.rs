@@ -1,3 +1,4 @@
+use std::net::SocketAddr;
 use std::time::Duration;
 
 use anyhow::Context;
@@ -13,6 +14,7 @@ use tokio::signal::unix::{SignalKind, signal};
 use tower_http::compression::CompressionLayer;
 use tower_http::timeout::TimeoutLayer;
 
+use crate::access;
 use crate::agent::{self, Caller, Event};
 use crate::app::App;
 use crate::failure::Failure;
@@ -33,12 +35,21 @@ pub fn router(app: App) -> Router {
             mcp.handle(request).await.map(Body::new)
         }
     };
-    let pages = web::router().layer(from_fn_with_state(app.clone(), web::same_origin));
+    let pages = web::router()
+        .merge(access::pages())
+        .layer(from_fn_with_state(
+            app.clone(),
+            access::browsers::keep_signed_in,
+        ))
+        .layer(from_fn_with_state(app.clone(), web::same_origin));
     Router::new()
         .merge(pages)
+        .merge(access::endpoints())
         .route("/mcp", any(mcp))
         .route("/hook", post(hook))
         .route("/healthz", get(health))
+        .layer(from_fn_with_state(app.clone(), access::limits::enforce))
+        .layer(from_fn_with_state(app.clone(), access::headers::apply))
         .layer(CompressionLayer::new())
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
@@ -68,7 +79,15 @@ pub async fn serve(app: App) -> anyhow::Result<()> {
         .with_context(|| format!("listen on {listen}"))?;
     let mut stop = signal(SignalKind::terminate()).context("wait for the stop signal")?;
     tracing::info!(%listen, "serving");
-    axum::serve(listener, router(app))
+    if let Some(link) = app
+        .db()
+        .write(|tx| access::first_link(app.config(), tx))
+        .context("make the first link")?
+    {
+        tracing::info!("nobody uses this memory yet, open this link to start: {link}");
+    }
+    let service = router(app).into_make_service_with_connect_info::<SocketAddr>();
+    axum::serve(listener, service)
         .with_graceful_shutdown(async move {
             tokio::select! {
                 _ = stop.recv() => {}

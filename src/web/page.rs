@@ -1,6 +1,6 @@
 use maud::{DOCTYPE, Html, html};
 
-const STYLE: &str = include_str!("style.css");
+pub(crate) const STYLE: &str = concat!(include_str!("style.css"), include_str!("access.css"));
 
 #[derive(Debug, Default)]
 pub(crate) struct Frame<'a> {
