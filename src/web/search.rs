@@ -8,8 +8,9 @@ use crate::memory::{Line, State};
 use crate::told::{ENDED, title};
 use crate::web::Screen;
 use crate::web::home::by_subject;
+use crate::web::long::fold;
 use crate::web::page::{Frame, page};
-use crate::web::pieces::{Marks, Row, cut, fold, link};
+use crate::web::pieces::{Marks, Row, cut, link};
 
 const MOST: usize = 40;
 const MOST_OVER: usize = 10;

@@ -1,5 +1,8 @@
 mod actions;
+mod add;
 mod assets;
+mod changed;
+mod editor;
 mod erase;
 mod first;
 mod forgotten;
@@ -7,10 +10,12 @@ mod home;
 mod import;
 mod leaving;
 mod lists;
+mod long;
 mod news;
 pub(crate) mod page;
 mod pieces;
 mod record;
+mod rest;
 mod search;
 
 use axum::Router;
@@ -46,7 +51,7 @@ pub(crate) fn router() -> Router<App> {
 // Apart from the others, because no time limit holds for them.
 pub(crate) fn uploads() -> Router<App> {
     Router::new()
-        .route("/add", actions::add_route())
+        .route("/add", add::add_route())
         .route("/import", import::route())
 }
 

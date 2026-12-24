@@ -8,8 +8,9 @@ use crate::app::App;
 use crate::failure::Failure;
 use crate::memory::{Event, State as Holding, View};
 use crate::told::{date, title, value};
+use crate::web::long::Paged;
 use crate::web::page::{Frame, page};
-use crate::web::pieces::{Paged, cut};
+use crate::web::pieces::cut;
 use crate::web::screen;
 
 const PER_PAGE: usize = 50;

@@ -7,17 +7,18 @@ use crate::access::browsers::Visitor;
 use crate::app::App;
 use crate::clock::Moment;
 use crate::failure::Failure;
-use crate::memory::{ChangeId, Line, ME, TEAM, WEB};
-use crate::told::{ENDED, date, title, value};
+use crate::memory::{ChangeId, Line, WEB};
+use crate::told::{date, title, value};
+use crate::web::changed::changed;
+use crate::web::long::some_then_more;
 use crate::web::news::News;
 use crate::web::page::{Frame, page};
-use crate::web::pieces::{brief, changed, label_of, link, plural, some_then_more, undo_button};
+use crate::web::pieces::{brief, label_of, link, plural, undo_button};
+use crate::web::rest::Rest;
 use crate::web::{Screen, first, forgotten, screen, search};
 
 const CHANGED: (usize, usize) = (8, 30);
-const GROUPS: (usize, usize) = (10, 40);
-const RULES: (usize, usize) = (5, 25);
-const IN_GROUP: usize = 3;
+pub(super) const GROUPS: (usize, usize) = (10, 40);
 const NEW_IN_GROUP: usize = 10;
 
 #[derive(Debug, Deserialize)]
@@ -214,113 +215,6 @@ fn new(screen: &Screen<'_>, news: &News<'_>, headed: bool) -> Markup {
                 }))
             }
             (some_then_more(&groups, GROUPS.0, GROUPS.1, draw, rest_of_changes))
-        }
-    }
-}
-
-// Everything that holds and is not news.
-struct Rest<'a> {
-    rules: Vec<&'a Line>,
-    work: Vec<&'a Line>,
-    facts: Vec<&'a Line>,
-    files: usize,
-    total: usize,
-}
-
-impl<'a> Rest<'a> {
-    fn of(screen: &'a Screen<'_>, news: &News<'a>) -> Self {
-        let mut rest = Self {
-            rules: Vec::new(),
-            work: Vec::new(),
-            facts: Vec::new(),
-            files: 0,
-            total: 0,
-        };
-        let fresh: std::collections::HashSet<_> = news
-            .changed
-            .iter()
-            .chain(&news.fresh)
-            .map(|line| line.id)
-            .collect();
-        for line in screen.view.holding().rev() {
-            if line.text == ENDED || fresh.contains(&line.id) {
-                continue;
-            }
-            if line.is_note() {
-                rest.files += 1;
-                continue;
-            }
-            rest.total += 1;
-            if matches!(line.subject.as_str(), ME | TEAM) {
-                rest.rules.push(line);
-            } else if line.unfinished {
-                rest.work.push(line);
-            } else {
-                rest.facts.push(line);
-            }
-        }
-        rest
-    }
-
-    fn show(&self, screen: &Screen<'_>) -> Markup {
-        let all = |more: usize| html! { p { a href="/all" { "Everything (" (more) " more)" } } };
-        let short = |heading: &str, lines: &[&Line], with_subject: bool| {
-            let draw = |lines: &[&Line]| {
-                html! {
-                    @for &line in lines {
-                        @let lead = if with_subject {
-                            format!("{} · {}", line.subject, line.label)
-                        } else {
-                            crate::told::capitalized(&line.label)
-                        };
-                        (brief(&screen.view, line, &lead, value(line), &Markup::default()))
-                    }
-                }
-            };
-            html! {
-                @if !lines.is_empty() {
-                    (group(
-                        &html! { b { (heading) } " " span.dim { (lines.len()) } },
-                        &some_then_more(lines, RULES.0, RULES.1, draw, all),
-                    ))
-                }
-            }
-        };
-        let known = |groups: &[(&str, Vec<&Line>)]| {
-            html! {
-                @for (subject, lines) in groups {
-                    (group(&name(subject), &html! {
-                        @for &line in lines.iter().take(IN_GROUP) {
-                            (brief(&screen.view, line, &label_of(line), value(line), &Markup::default()))
-                        }
-                        @if lines.len() > IN_GROUP {
-                            a.dim href=(link(subject)) { (lines.len() - IN_GROUP) " more" }
-                        }
-                    }))
-                }
-            }
-        };
-        let groups = by_subject(&self.facts);
-        let subjects = |more: usize| {
-            html! { p { a href="/all" { "Everything (" (plural(more, "more subject")) ")" } } }
-        };
-        // Files are read when something asks for them, so that thousands do not crowd out the rest.
-        let files = html! {
-            @if self.files > 0 {
-                (group(&html! { b { "From files" } }, &html! {
-                    a.dim href="/all?files=true" { (plural(self.files, "file")) ", found by search" }
-                }))
-            }
-        };
-        html! {
-            @if self.total == 0 { (files) }
-            @else {
-                h2 id="rest" { (self.total) " unchanged" }
-                (short("How you want things done", &self.rules, false))
-                (short("Unfinished", &self.work, true))
-                (some_then_more(&groups, GROUPS.0, GROUPS.1, known, subjects))
-                (files)
-            }
         }
     }
 }

@@ -10,10 +10,12 @@ use crate::clock::Moment;
 use crate::failure::Failure;
 use crate::memory::Line;
 use crate::told::{ENDED, title, value};
+use crate::web::changed::changed;
 use crate::web::home::{by_subject, name, undo_of};
+use crate::web::long::Paged;
 use crate::web::news::News;
 use crate::web::page::{Frame, page};
-use crate::web::pieces::{Marks, Paged, Row, brief, changed, cut, label_of, link};
+use crate::web::pieces::{Marks, Row, brief, cut, label_of, link};
 use crate::web::screen;
 
 const PER_PAGE: usize = 100;
