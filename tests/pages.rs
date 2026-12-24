@@ -47,9 +47,12 @@ async fn home_shows_old_and_new_and_one_save_can_be_undone() -> Outcome {
     let mino = &memory.mino;
     let old = mino.told("Acme", "monthly fee", "450,000 KRW").await?;
     mino.told("Cedar", "day", "Fridays").await?;
-    memory
-        .database()?
-        .execute("UPDATE change SET at = '2026-01-01T00:00:00Z'", [])?;
+    let database = memory.database()?;
+    database.execute("UPDATE change SET at = '2026-01-01T00:00:00Z'", [])?;
+    database.execute(
+        "UPDATE person SET seen_at = '2026-01-02T00:00:00Z', seen_before = '2026-01-02T00:00:00Z'",
+        [],
+    )?;
     mino.says(json!([
         {"subject": "Acme", "label": "monthly fee", "text": "600,000 KRW", "replaces": [old]},
     ]))
@@ -82,6 +85,22 @@ async fn home_shows_old_and_new_and_one_save_can_be_undone() -> Outcome {
     mino.post("/undo", &[("change", &change.to_string())])
         .await?;
     assert!(mino.get("/s?name=Acme").await?.says("600,000 KRW"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_first_visit_lists_what_is_known_in_full_with_its_source() -> Outcome {
+    let memory = Memory::new()?;
+    let mino = &memory.mino;
+    let long = "Harp part stopped here. The pedal marks collide with the cross-staff beams. \
+                Next: move them below the lower staff.";
+    mino.told("Nine Lanterns", "harp pedal marks", long).await?;
+
+    let home = mino.get("/").await?;
+    assert!(home.says("What your agents know"), "{}", home.body());
+    assert!(home.says(long));
+    assert!(home.says("Claude Code, "));
+    assert!(home.says("aria-label=\"Undo: Nine Lanterns harp pedal marks\""));
     Ok(())
 }
 

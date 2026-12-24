@@ -2,14 +2,15 @@
 use maud::{Html as Markup, html};
 
 use crate::memory::{Line, ME, TEAM};
-use crate::told::{ENDED, value};
+use crate::told::{ENDED, title, value};
 use crate::web::Screen;
-use crate::web::home::{GROUPS, by_subject, group, name};
+use crate::web::home::{by_subject, group, name, undo_of};
 use crate::web::long::some_then_more;
 use crate::web::news::News;
 use crate::web::pieces::{brief, label_of, link, plural};
 
 const RULES: (usize, usize) = (5, 25);
+const SUBJECTS: (usize, usize) = (10, 40);
 const IN_GROUP: usize = 3;
 pub(super) struct Rest<'a> {
     rules: Vec<&'a Line>,
@@ -20,7 +21,7 @@ pub(super) struct Rest<'a> {
 }
 
 impl<'a> Rest<'a> {
-    pub(super) fn of(screen: &'a Screen<'_>, news: &News<'a>) -> Self {
+    pub(super) fn of(screen: &'a Screen<'_>, news: &News<'a>, added: &[&Line]) -> Self {
         let mut rest = Self {
             rules: Vec::new(),
             work: Vec::new(),
@@ -31,7 +32,7 @@ impl<'a> Rest<'a> {
         let fresh: std::collections::HashSet<_> = news
             .changed
             .iter()
-            .chain(&news.fresh)
+            .chain(added)
             .map(|line| line.id)
             .collect();
         for line in screen.view.holding().rev() {
@@ -54,36 +55,46 @@ impl<'a> Rest<'a> {
         rest
     }
 
-    pub(super) fn show(&self, screen: &Screen<'_>) -> Markup {
+    pub(super) fn show(
+        &self,
+        screen: &Screen<'_>,
+        news: &News<'_>,
+        visited: bool,
+        headed: bool,
+    ) -> Markup {
+        let row = |line: &Line, lead: &str| {
+            brief(&screen.view, line, lead, value(line), &undo_of(news, line))
+        };
         let all = |more: usize| html! { p { a href="/all" { "Everything (" (more) " more)" } } };
-        let short = |heading: &str, lines: &[&Line], with_subject: bool| {
+        let listed = |heading: Markup, lines: &[&Line], with_subject: bool| {
             let draw = |lines: &[&Line]| {
                 html! {
                     @for &line in lines {
-                        @let lead = if with_subject {
-                            format!("{} · {}", line.subject, line.label)
-                        } else {
-                            crate::told::capitalized(&line.label)
-                        };
-                        (brief(&screen.view, line, &lead, value(line), &Markup::default()))
+                        @if with_subject {
+                            (row(line, &format!("{} · {}", title(&line.subject), line.label)))
+                        } @else {
+                            (row(line, &label_of(line)))
+                        }
                     }
                 }
             };
             html! {
                 @if !lines.is_empty() {
-                    (group(
-                        &html! { b { (heading) } " " span.dim { (lines.len()) } },
-                        &some_then_more(lines, RULES.0, RULES.1, draw, all),
-                    ))
+                    (group(&heading, &some_then_more(lines, RULES.0, RULES.1, draw, all)))
                 }
             }
+        };
+        let (own, shared): (Vec<&Line>, Vec<&Line>) =
+            self.rules.iter().partition(|line| line.subject == ME);
+        let rules = |heading: &str, subject: &str| {
+            html! { a.name href=(link(subject)) { (heading) } }
         };
         let known = |groups: &[(&str, Vec<&Line>)]| {
             html! {
                 @for (subject, lines) in groups {
                     (group(&name(subject), &html! {
                         @for &line in lines.iter().take(IN_GROUP) {
-                            (brief(&screen.view, line, &label_of(line), value(line), &Markup::default()))
+                            (row(line, &label_of(line)))
                         }
                         @if lines.len() > IN_GROUP {
                             a.dim href=(link(subject)) { (lines.len() - IN_GROUP) " more" }
@@ -107,10 +118,12 @@ impl<'a> Rest<'a> {
         html! {
             @if self.total == 0 { (files) }
             @else {
-                h2 id="rest" { (self.total) " unchanged" }
-                (short("How you want things done", &self.rules, false))
-                (short("Unfinished", &self.work, true))
-                (some_then_more(&groups, GROUPS.0, GROUPS.1, known, subjects))
+                @if visited { h2 id="rest" { (self.total) " unchanged" } }
+                @else if !headed { h2 id="rest" { "What your agents know" } }
+                (listed(rules("How you want things done", ME), &own, false))
+                (listed(rules("How the team works", TEAM), &shared, false))
+                (listed(html! { b { "Unfinished" } }, &self.work, true))
+                (some_then_more(&groups, SUBJECTS.0, SUBJECTS.1, known, subjects))
                 (files)
             }
         }

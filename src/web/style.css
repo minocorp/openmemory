@@ -24,24 +24,28 @@ section{margin-top:20px}
 .home h2{margin-top:22px;font-size:18px}
 .home .by>span{margin:0}
 .changed{margin:16px -20px 0;padding:0 20px;background:var(--soft);border-radius:12px}
-.change,.group{display:grid;grid-template-columns:210px minmax(0,1fr);gap:0 28px;border-bottom:1px solid var(--rule)}
-.change{grid-template-columns:210px minmax(0,1fr) minmax(0,2fr);padding:13px 0 11px}.change:last-child{border:0}
+.changed>*+*,.change+.change{border-top:1px solid var(--rule)}.changed>.more{padding:6px 0}
+.change,.group{display:grid;grid-template-columns:210px minmax(0,1fr);gap:0 28px}
+.group{border-bottom:1px solid var(--rule)}
+.change{grid-template-columns:210px minmax(0,1fr) minmax(0,2fr);padding:13px 0 11px}
 .name{font-weight:600;text-decoration:none}
 .old{color:var(--dim);font-size:16px}
 .now{position:relative;padding-left:28px}.now::before{content:"→";position:absolute;left:0;font-size:18px;line-height:25px;color:var(--dim)}
 .now p{font-size:18px;line-height:25px;margin-bottom:4px}
 .now b{font-weight:650}
-.group{padding:7px 0}
-.brief summary{display:flex;justify-content:space-between;gap:20px;font-size:15px;color:var(--ink);text-decoration:none;padding:2px 0}
-.brief summary::after{content:"›";color:var(--dim);rotate:90deg;width:8px;height:21px;text-align:center}.brief[open] summary::after{rotate:-90deg}
-.brief i{font-style:normal}.brief[open] i{display:none}
-.brief b{font-weight:550;margin-right:4px}
-.brief>.by{margin-bottom:8px}
+.added .now::before{content:none}.tag{display:none}
+.group{padding:7px 0}.group a.name::after{content:" ›";color:var(--dim);font-weight:400}.group .name,.group>div>b{display:inline-block;padding:4px 0}
+.brief summary{display:grid;grid-template-columns:170px minmax(0,1fr) 210px;grid-template-areas:"label text said";align-items:baseline;gap:0 20px;font-size:15px;color:var(--ink);text-decoration:none;padding:4px 0}
+.brief b{grid-area:label;font-weight:600}
+.text{grid-area:text;white-space:pre-line;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}.brief[open] .text{display:block}
+.said{grid-area:said;justify-self:end;font-size:12.5px;color:var(--dim)}.said::after{content:"›";display:inline-block;rotate:90deg;margin-left:10px}.brief[open] .said{font-size:0}.brief[open] .said::after{font-size:12.5px;rotate:-90deg}
+.brief summary:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:3px}
+.brief>p,.brief>div,.brief>a{margin:2px 0 8px 190px}
 .row{display:flex;flex-wrap:wrap;align-items:baseline;gap:1px 24px;padding:8px 0;border-bottom:1px solid var(--rule)}
 .row>div:first-child{flex:999 1 480px;min-width:0}
 .row p{max-width:780px}.row p:first-child{font-size:16px}
 .row b{font-weight:600;margin-right:5px}.row b a{text-decoration:none}
-.row p,.now p,.old,.brief p{white-space:pre-line}
+.row p,.now p,.old{white-space:pre-line}
 .past p{color:var(--dim)}
 .record{margin-top:14px;border-top:1px solid var(--rule)}
 .by{flex:1 1 310px;display:flex;gap:14px;align-items:baseline;font-size:12.5px;line-height:21px;color:var(--dim)}
@@ -69,7 +73,6 @@ label textarea,label input{margin-top:3px;font-size:16px;color:var(--ink)}
 .line{display:flex;gap:8px;align-items:center;max-width:560px;padding:6px 0 10px}
 pre{white-space:pre-wrap;font:inherit;margin:8px 0;max-width:780px}
 .turns{display:flex;gap:14px;align-items:center;margin-top:18px}
-.brought{display:flex;gap:18px;align-items:baseline;flex-wrap:wrap}
 .more>summary{margin-top:4px}
 .first .pick{display:block;font-size:15px;font-weight:600;color:var(--ink);margin:0}
 input[type=file]{border:0;padding:6px 0;font-weight:400;font-size:14px;background:none}
@@ -88,13 +91,14 @@ input[type=file]{border:0;padding:6px 0;font-weight:400;font-size:14px;backgroun
 @media(min-width:761px){.jump{display:none}}
 @media(max-width:760px){
 header>div{min-height:0;padding:8px 14px;gap:12px}.home-link{font-size:14px;letter-spacing:-.01em}header input{font-size:16px;padding:5px 12px}
-main,footer{padding-left:14px;padding-right:14px}main{padding-top:14px}
+main,footer{padding-left:14px;padding-right:14px}main{padding-top:10px}
 h1{font-size:23px}
 section{margin-top:14px}
-.changed{margin:12px -14px 0;padding:0 14px;border-radius:0}
-.change,.group{display:block}.change{padding:11px 0 9px}.change .dim{display:inline;margin-left:6px}
-.old{font-size:15px;margin:1px 0}.now p{font-size:17px;line-height:23px;margin-bottom:1px}
-.brief summary{padding:4px 0}
+.changed{margin:10px -14px 0;padding:0 14px;border-radius:0}
+.change,.group{display:block}.change{padding:7px 0 6px}.change .dim{display:inline;margin-left:6px}
+.old{font-size:14px;margin:0}.now p{font-size:16px;line-height:22px;margin-bottom:1px}.now::before{line-height:22px}.added .old{display:none}.added .now{padding:0}.tag{display:inline}
+.brief summary{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"label said" "text text";gap:1px 12px;padding:6px 0}.text{-webkit-line-clamp:4;font-size:16px;line-height:1.4}
+.brief>p,.brief>div,.brief>a{margin-left:0}
 .row{padding:6px 0;line-height:1.4}.row>div:first-child{flex-basis:100%}
 .choice{flex-wrap:wrap;gap:4px}.choice>:first-child{flex:1 0 100%}
 .first{margin-top:0}.first h1{font-size:29px}

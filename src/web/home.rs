@@ -13,13 +13,14 @@ use crate::web::changed::changed;
 use crate::web::long::some_then_more;
 use crate::web::news::News;
 use crate::web::page::{Frame, page};
-use crate::web::pieces::{brief, label_of, link, plural, undo_button};
+use crate::web::pieces::{
+    LONG_BRIEF, by, change_link, cut, file_link, label_of, link, plural, undo_button,
+};
 use crate::web::rest::Rest;
 use crate::web::{Screen, first, forgotten, screen, search};
 
 const CHANGED: (usize, usize) = (8, 30);
-pub(super) const GROUPS: (usize, usize) = (10, 40);
-const NEW_IN_GROUP: usize = 10;
+const NEW: (usize, usize) = (5, 30);
 
 #[derive(Debug, Deserialize)]
 pub(super) struct Asked {
@@ -49,24 +50,39 @@ fn home(mut screen: Screen<'_>, done: Option<ChangeId>) -> Result<Html<String>, 
     if !news.events && view.lines().next().is_none() {
         return first::first(&screen);
     }
-    let rest = Rest::of(&screen, &news);
+    // On a first visit everything is new, so only what replaced something is told apart.
+    let added: &[&Line] = if since.is_some() { &news.fresh } else { &[] };
+    let rest = Rest::of(&screen, &news, added);
     let trash = forgotten::count(view);
+    let headline = headline(&news, added.len());
+    let quiet = headline.is_none() && since.is_none();
     let content = html! {
         div.home {
             @if let Some(done) = done { (notice(&screen, done)) }
-            h1 { (headline(&news)) }
-            p.dim {
-                @match since {
-                    Some(at) => { "since your visit on " (date(at)) }
-                    None => { "in the last 30 days" }
-                }
-                @if rest.total > 0 {
-                    span.jump { " · " a href="#rest" { (rest.total) " unchanged" } }
+            h1 {
+                @match &headline {
+                    Some(headline) => { (headline) }
+                    None if quiet => { "What your agents know" }
+                    None => { "Nothing new" }
                 }
             }
-            (changes(&screen, &news))
-            (new(&screen, &news, !news.changed.is_empty()))
-            (rest.show(&screen))
+            @if !quiet {
+                p.dim {
+                    @match since {
+                        Some(at) => { "since your visit on " (date(at)) }
+                        None => { "in the last 30 days" }
+                    }
+                    @if rest.total > 0 {
+                        span.jump {
+                            " · " a href="#rest" {
+                                (rest.total) @if since.is_some() { " unchanged" } @else { " more" }
+                            }
+                        }
+                    }
+                }
+            }
+            (different(&screen, &news, added))
+            (rest.show(&screen, &news, since.is_some(), quiet))
         }
     };
     let footer = html! {
@@ -84,14 +100,14 @@ fn home(mut screen: Screen<'_>, done: Option<ChangeId>) -> Result<Html<String>, 
     Ok(page(frame, content))
 }
 
-fn headline(news: &News<'_>) -> Markup {
+fn headline(news: &News<'_>, added: usize) -> Option<Markup> {
     let files: usize = news.brought.iter().map(|(_, files)| files).sum();
     let mut parts = Vec::new();
     if !news.changed.is_empty() {
         parts.push(html! { (news.changed.len()) " changed" });
     }
-    if !news.fresh.is_empty() {
-        parts.push(html! { (news.fresh.len()) " new" });
+    if added > 0 {
+        parts.push(html! { (added) " new" });
     }
     if files > 0 {
         parts.push(html! { (plural(files, "file")) " brought in" });
@@ -99,13 +115,14 @@ fn headline(news: &News<'_>) -> Markup {
     if news.forgotten > 0 {
         parts.push(html! { a href="/forgotten" { (news.forgotten) " forgotten" } });
     }
-    html! {
-        @if parts.is_empty() { "Nothing new" }
-        @for (place, part) in parts.into_iter().enumerate() {
-            @if place > 0 { " · " }
-            (part)
+    (!parts.is_empty()).then(|| {
+        html! {
+            @for (place, part) in parts.into_iter().enumerate() {
+                @if place > 0 { " · " }
+                (part)
+            }
         }
-    }
+    })
 }
 
 fn notice(screen: &Screen<'_>, done: ChangeId) -> Markup {
@@ -143,17 +160,70 @@ pub(super) fn undo_of(news: &News<'_>, line: &Line) -> Markup {
     }
 }
 
-fn changes(screen: &Screen<'_>, news: &News<'_>) -> Markup {
-    let draw = |lines: &[&Line]| {
+// Everything that is not as it was: what replaced something, what was added, and files.
+fn different(screen: &Screen<'_>, news: &News<'_>, added: &[&Line]) -> Markup {
+    let replaced = |lines: &[&Line]| {
         html! {
-            ul.changed {
+            ul {
                 @for &line in lines { (changed(&screen.view, line, &undo_of(news, line))) }
             }
         }
     };
+    let new = |lines: &[&Line]| {
+        html! {
+            ul {
+                @for &line in lines { (fresh(screen, news, line)) }
+            }
+        }
+    };
     html! {
-        @if !news.changed.is_empty() {
-            (some_then_more(&news.changed, CHANGED.0, CHANGED.1, draw, rest_of_changes))
+        @if !news.changed.is_empty() || !added.is_empty() || !news.brought.is_empty() {
+            div.changed {
+                @if !news.changed.is_empty() {
+                    (some_then_more(&news.changed, CHANGED.0, CHANGED.1, replaced, rest_of_changes))
+                }
+                @if !added.is_empty() {
+                    (some_then_more(added, NEW.0, NEW.1, new, rest_of_changes))
+                }
+                @if !news.brought.is_empty() {
+                    ul {
+                        @for &(change, files) in news.brought.iter().take(5) {
+                            li.change.added {
+                                div { b { "From files" } }
+                                p.old { "New" }
+                                div.now {
+                                    p { (plural(files, "file")) " brought in" }
+                                    div.by {
+                                        span { (date(change.at)) }
+                                        @if screen.view.may_toggle(change.id) {
+                                            (undo_button(change.id, "Undo", "the files brought in"))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn fresh(screen: &Screen<'_>, news: &News<'_>, line: &Line) -> Markup {
+    let (start, long) = cut(value(line), LONG_BRIEF);
+    let actions = html! { (undo_of(news, line)) (change_link(line, None)) };
+    html! {
+        li.change.added {
+            div {
+                (name(&line.subject))
+                div.dim { (label_of(line)) span.tag { " · new" } }
+            }
+            p.old { "New" }
+            div.now {
+                p { (start) @if long { "… " a href={ (link(&line.subject)) "#l" (line.id) } { "Read all" } } }
+                (file_link(line))
+                (by(&screen.view, line, &actions))
+            }
         }
     }
 }
@@ -183,38 +253,4 @@ pub(super) fn group(heading: &Markup, inner: &Markup) -> Markup {
 
 pub(super) fn name(subject: &str) -> Markup {
     html! { a.name href=(link(subject)) { (title(subject)) } }
-}
-
-fn new(screen: &Screen<'_>, news: &News<'_>, headed: bool) -> Markup {
-    let groups = by_subject(&news.fresh);
-    let draw = |groups: &[(&str, Vec<&Line>)]| {
-        html! {
-            @for (subject, lines) in groups {
-                (group(&name(subject), &html! {
-                    @for &line in lines.iter().take(NEW_IN_GROUP) {
-                        (brief(&screen.view, line, &label_of(line), value(line), &undo_of(news, line)))
-                    }
-                    @if lines.len() > NEW_IN_GROUP {
-                        a.dim href=(link(subject)) { (lines.len() - NEW_IN_GROUP) " more" }
-                    }
-                }))
-            }
-        }
-    };
-    html! {
-        @if !news.fresh.is_empty() || !news.brought.is_empty() {
-            @if headed { h2 { "New" } }
-            @for &(change, files) in news.brought.iter().take(5) {
-                (group(&html! { b { "From files" } }, &html! {
-                    div.brought {
-                        span { (plural(files, "file")) " brought in, " (date(change.at)) }
-                        @if screen.view.may_toggle(change.id) {
-                            (undo_button(change.id, "Undo", "the files brought in"))
-                        }
-                    }
-                }))
-            }
-            (some_then_more(&groups, GROUPS.0, GROUPS.1, draw, rest_of_changes))
-        }
-    }
 }

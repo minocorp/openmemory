@@ -3,13 +3,11 @@ use maud::{Html, html};
 use regex::{Regex, RegexBuilder};
 use url::form_urlencoded::byte_serialize;
 
-use crate::memory::{ChangeId, Line, State, View};
+use crate::memory::{ChangeId, IMPORT, Line, State, View, WEB};
 use crate::told::{capitalized, date, told, value};
 
 const LONG_TEXT: usize = 2000;
 pub(super) const LONG_BRIEF: usize = 600;
-const BRIEF_START: usize = 100;
-const BRIEF_MOST: usize = 200;
 
 pub(super) fn link(subject: &str) -> String {
     let name: String = byte_serialize(subject.as_bytes()).collect();
@@ -189,46 +187,33 @@ pub(super) fn reason(line: &Line) -> Html {
     }
 }
 
-// Where the first sentence of a long text ends.
-fn first_stop(text: &str) -> Option<usize> {
-    let mut before = ' ';
-    let mut chars = text.char_indices().peekable();
-    let mut count = 0;
-    while let Some((at, c)) = chars.next() {
-        count += 1;
-        let spaced = chars.peek().is_some_and(|(_, next)| next.is_whitespace());
-        let stop = matches!(c, '.' | '!' | '?' | ';') || (c == ':' && before != ' ');
-        if count > 20 && spaced && stop {
-            return Some(at + c.len_utf8());
-        }
-        before = c;
+// Who said it, to what, and when, in the few words that fit beside a line.
+fn said(view: &View, line: &Line) -> String {
+    let agent = match line.agent.as_str() {
+        IMPORT => "File",
+        WEB => "This page",
+        agent => agent,
+    };
+    let at = date(line.at);
+    if line.person == view.person() || line.agent == IMPORT {
+        format!("{agent}, {at}")
+    } else {
+        format!("{}, {agent}, {at}", capitalized(view.name_of(line.person)))
     }
-    None
 }
 
-fn split_start(text: &str) -> (&str, &str) {
-    let (short, long) = cut(text, BRIEF_START);
-    if !long {
-        return (short, "");
-    }
-    let end = first_stop(text).unwrap_or(text.len());
-    let start = text.get(..end).unwrap_or(text);
-    let (start, _) = cut(start, BRIEF_MOST);
-    (start, text.get(start.len()..).unwrap_or_default())
-}
-
-// A long line up to its first stop; one tap opens the rest, the source and what can be done.
+// A line with its source in view, cut by the height it takes; one tap shows all of it and what can be done.
 pub(super) fn brief(view: &View, line: &Line, lead: &str, text: &str, actions: &Html) -> Html {
-    let (start, rest) = split_start(text);
-    let (shown, long) = cut(rest, LONG_BRIEF);
+    let (shown, long) = cut(text, LONG_BRIEF);
     html! {
         details.brief {
             summary {
-                span { b { (lead) } " " (start) @if !rest.is_empty() { i { "\u{a0}…" } } }
+                b { (lead) }
+                span.text { (shown) @if long { "…" } }
+                span.said { (said(view, line)) }
             }
-            @if !rest.is_empty() {
-                p { (shown) @if long { "… " a href={ (link(&line.subject)) "#l" (line.id) } { "Read all" } } }
-            }
+            @if long { a href={ (link(&line.subject)) "#l" (line.id) } { "Read all" } }
+            (reason(line))
             (file_link(line))
             (by(view, line, &html! { (actions) (change_link(line, None)) }))
         }
