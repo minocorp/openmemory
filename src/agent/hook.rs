@@ -85,8 +85,9 @@ pub(super) fn answer(
         session.shown.extend(news.iter().map(|line| line.id));
         let matching: Vec<&Line> = found
             .iter()
-            .filter(|hit| !hit.line.is_note() && hit.cover > 0.2)
-            .filter(|hit| !session.shown.contains(&hit.line.id))
+            .filter(|hit| !hit.line.is_note())
+            .take(2 * MOST_LINES)
+            .filter(|hit| hit.cover > 0.2 && !session.shown.contains(&hit.line.id))
             .take(MOST_LINES)
             .map(|hit| hit.line)
             .collect();
