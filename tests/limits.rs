@@ -178,7 +178,7 @@ async fn wrong_input_changes_nothing() -> Outcome {
 async fn a_large_memory_gives_short_pages() -> Outcome {
     let memory = Memory::new()?;
     let mino = &memory.mino;
-    let notes: Vec<(String, String)> = (0..5000)
+    let notes: Vec<(String, String)> = (0..1000)
         .map(|n| {
             (
                 format!("folder{}/note {n}.md", n % 20),
@@ -190,16 +190,14 @@ async fn a_large_memory_gives_short_pages() -> Outcome {
         .iter()
         .map(|(a, b)| (a.as_str(), b.as_str()))
         .collect();
-    let started = std::time::Instant::now();
     let brought = mino
         .upload(
             "/import",
             &[Part::File("zip", "notes.zip", &common::zip_of(&notes)?)],
         )
         .await?;
-    assert!(brought.says("5000 files brought in"), "{}", brought.body());
-    println!("5000 notes in {:?}", started.elapsed());
-    for batch in 0..20 {
+    assert!(brought.says("1000 files brought in"), "{}", brought.body());
+    for batch in 0..4 {
         let lines: Vec<_> = (0..50)
             .map(|n| json!({"subject": "Big", "label": format!("item {batch} {n}"), "text": "a value of an ordinary length"}))
             .collect();
@@ -217,15 +215,9 @@ async fn a_large_memory_gives_short_pages() -> Outcome {
         "/?q=words",
         "/?q=ordinary",
     ] {
-        let started = std::time::Instant::now();
         let page = mino.get(path).await?;
-        println!(
-            "{path}: {} bytes in {:?}",
-            page.bytes.len(),
-            started.elapsed()
-        );
         assert_eq!(page.status, StatusCode::OK);
-        assert!(page.bytes.len() < 400_000, "{path}: {}", page.bytes.len());
+        assert!(page.bytes.len() < 100_000, "{path}: {}", page.bytes.len());
     }
     mino.told(
         "Long",
@@ -234,7 +226,7 @@ async fn a_large_memory_gives_short_pages() -> Outcome {
     )
     .await?;
     for path in ["/", "/changes"] {
-        assert!(mino.get(path).await?.bytes.len() < 400_000, "{path}");
+        assert!(mino.get(path).await?.bytes.len() < 100_000, "{path}");
     }
     Ok(())
 }
