@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::fmt::Write;
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
@@ -18,14 +19,14 @@ struct Bucket {
 type Shared = Arc<Mutex<Bucket>>;
 
 // As much of S3 as a copy and a restore speak, kept in memory, on a port that can go away.
-pub struct S3 {
-    pub port: u16,
+pub(crate) struct S3 {
+    pub(crate) port: u16,
     bucket: Shared,
     running: Option<Runtime>,
 }
 
 impl S3 {
-    pub fn down() -> Self {
+    pub(crate) fn down() -> Self {
         Self {
             port: crate::support::free_port(),
             bucket: Shared::default(),
@@ -33,13 +34,13 @@ impl S3 {
         }
     }
 
-    pub fn up() -> Self {
+    pub(crate) fn up() -> Self {
         let mut s3 = Self::down();
         s3.start();
         s3
     }
 
-    pub fn start(&mut self) {
+    pub(crate) fn start(&mut self) {
         let runtime = Runtime::new().unwrap();
         let listener = runtime
             .block_on(tokio::net::TcpListener::bind(("127.0.0.1", self.port)))
@@ -52,7 +53,7 @@ impl S3 {
         self.running = Some(runtime);
     }
 
-    pub fn settings(&self) -> Vec<(&'static str, String)> {
+    pub(crate) fn settings(&self) -> Vec<(&'static str, String)> {
         vec![
             ("OPENMEMORY_COPIES", "s3://bucket/memory".to_owned()),
             (
@@ -65,12 +66,12 @@ impl S3 {
         ]
     }
 
-    pub fn object(&self, name: &str) -> Option<Bytes> {
+    pub(crate) fn object(&self, name: &str) -> Option<Bytes> {
         let key = format!("memory/{name}");
         self.bucket.lock().unwrap().objects.get(&key).cloned()
     }
 
-    pub fn put(&self, name: &str, bytes: Vec<u8>) {
+    pub(crate) fn put(&self, name: &str, bytes: Vec<u8>) {
         let key = format!("memory/{name}");
         self.bucket
             .lock()
@@ -79,7 +80,7 @@ impl S3 {
             .insert(key, bytes.into());
     }
 
-    pub fn names(&self) -> Vec<String> {
+    pub(crate) fn names(&self) -> Vec<String> {
         let bucket = self.bucket.lock().unwrap();
         bucket
             .objects
@@ -88,7 +89,7 @@ impl S3 {
             .collect()
     }
 
-    pub fn writes(&self) -> usize {
+    pub(crate) fn writes(&self) -> usize {
         self.bucket.lock().unwrap().writes
     }
 }
@@ -140,7 +141,7 @@ async fn answer(State(bucket): State<Shared>, method: Method, uri: Uri, body: By
             for key in body.split("<Key>").skip(1) {
                 let key = key.split_once("</Key>").unwrap().0;
                 bucket.objects.remove(key);
-                deleted += &format!("<Deleted><Key>{key}</Key></Deleted>");
+                write!(deleted, "<Deleted><Key>{key}</Key></Deleted>").unwrap();
             }
             format!("<DeleteResult>{deleted}</DeleteResult>").into_response()
         }
@@ -159,17 +160,17 @@ async fn answer(State(bucket): State<Shared>, method: Method, uri: Uri, body: By
 }
 
 fn list(bucket: &Bucket, prefix: &str) -> Response {
-    let found: String = bucket
-        .objects
-        .iter()
-        .filter(|(key, _)| key.starts_with(prefix))
-        .map(|(key, value)| {
-            format!(
+    let mut found = String::new();
+    for (key, value) in &bucket.objects {
+        if key.starts_with(prefix) {
+            write!(
+                found,
                 "<Contents><Key>{key}</Key><Size>{}</Size><ETag>\"1\"</ETag>\
                  <LastModified>2026-12-25T05:00:00.000Z</LastModified></Contents>",
                 value.len()
             )
-        })
-        .collect();
+            .unwrap();
+        }
+    }
     format!("<ListBucketResult>{found}</ListBucketResult>").into_response()
 }

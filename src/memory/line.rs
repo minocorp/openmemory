@@ -1,3 +1,7 @@
+use std::fs::File;
+use std::ops::Deref;
+use std::sync::Arc;
+
 use rusqlite::types::{Assign, FromSql, FromSqlResult, ToSql, ValueRef};
 
 use crate::clock::Moment;
@@ -43,8 +47,9 @@ pub(crate) enum State {
     Removed,
 }
 
-#[derive(Debug, Clone)]
-pub(crate) struct Line {
+// What never changes while a line exists, shared by every state of the memory that holds it.
+#[derive(Debug)]
+pub(crate) struct Said {
     pub(crate) id: LineId,
     pub(crate) subject: String,
     pub(crate) label: String,
@@ -53,19 +58,32 @@ pub(crate) struct Line {
     pub(crate) why: Option<String>,
     pub(crate) unfinished: bool,
     pub(crate) person: PersonId,
-    pub(crate) agent: String,
+    pub(crate) agent: Arc<str>,
     pub(crate) at: Moment,
     pub(crate) change: ChangeId,
-    pub(crate) forgotten_by: Option<ChangeId>,
     pub(crate) filename: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Line {
+    pub(super) said: Arc<Said>,
+    pub(crate) forgotten_by: Option<ChangeId>,
     pub(crate) state: State,
     pub(super) ended: Vec<LineId>,
     pub(super) enders: Vec<LineId>,
 }
 
+impl Deref for Line {
+    type Target = Said;
+
+    fn deref(&self) -> &Said {
+        &self.said
+    }
+}
+
 impl Line {
     pub(crate) fn is_note(&self) -> bool {
-        self.agent == IMPORT
+        &*self.agent == IMPORT
     }
 
     pub(crate) fn is_now(&self) -> bool {
@@ -85,7 +103,7 @@ impl Line {
 pub(crate) struct Change {
     pub(crate) id: ChangeId,
     pub(crate) person: PersonId,
-    pub(crate) agent: String,
+    pub(crate) agent: Arc<str>,
     pub(crate) at: Moment,
     pub(crate) undone: bool,
 }
@@ -97,5 +115,12 @@ pub(crate) struct NewLine<'a> {
     pub(crate) text: &'a str,
     pub(crate) why: Option<&'a str>,
     pub(crate) unfinished: bool,
-    pub(crate) file: Option<(&'a str, &'a [u8])>,
+    pub(crate) file: Option<Attached<'a>>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Attached<'a> {
+    Upload { name: &'a str, content: &'a File },
+    // The file of an earlier line, for a correction of it.
+    From(&'a Line),
 }

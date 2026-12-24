@@ -4,7 +4,6 @@ mod signing;
 
 use axum::Router;
 use axum::extract::{FromRequest, RawForm, Request};
-use axum::http::header::CONTENT_TYPE;
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use maud::{Html as Markup, html};
@@ -13,11 +12,8 @@ use crate::app::App;
 use crate::failure::Failure;
 use crate::web::page::{Frame, page};
 
-const SCRIPT: &str = include_str!("pages/access.js");
-
 pub(crate) fn router() -> Router<App> {
     Router::new()
-        .route("/access.js", get(script_file))
         .route(
             "/sign-in",
             get(signing::sign_in_page).post(signing::sign_in),
@@ -50,20 +46,13 @@ pub(crate) fn router() -> Router<App> {
         .route("/access/people/{id}/remove", post(account::remove_person))
 }
 
-async fn script_file() -> impl IntoResponse {
-    ([(CONTENT_TYPE, "text/javascript; charset=utf-8")], SCRIPT)
-}
-
-fn script() -> Markup {
-    html! { script src="/access.js" defer {} }
-}
-
 fn alone(title: &str, content: Markup) -> Html<String> {
     let frame = Frame {
         title: Some(title),
+        script: true,
         ..Frame::default()
     };
-    page(frame, html! { div.first { (content) } (script()) })
+    page(frame, html! { div.first { (content) } })
 }
 
 fn copyable(id: &str, text: &str) -> Markup {

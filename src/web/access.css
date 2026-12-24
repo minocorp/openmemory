@@ -1,9 +1,8 @@
 h3{font-size:14px;margin:18px 0 0}
 code{font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--soft);border-radius:5px;padding:1px 5px}
-.first label{display:block;font-size:13px;color:var(--dim);margin:0 0 14px}
 .first>form,.first>form>p{margin-bottom:14px}
 .first>p code{white-space:nowrap}
-.first button{font-size:15px;padding:8px 18px}
+.first>form>button,.first>form>p>button{font-size:15px;padding:8px 18px}
 .failure{color:var(--danger)}.failure:empty{display:none}
 .warning{border:1px solid var(--danger);border-radius:10px;padding:10px 14px}
 .first>.warning{color:var(--ink);font-size:15px}
@@ -22,7 +21,7 @@ fieldset.sees{border:0;margin:8px 0 12px;padding:0}
 .acts details[open]{flex:1 0 100%}
 .acts details>form,.acts details>p,.acts details>.copy{margin:6px 0 10px;max-width:560px}
 .acts form>p{margin-bottom:8px}
-.access label{display:block;font-size:13px;color:var(--dim);margin:0 0 8px}
+.access label{margin:0 0 8px}
 section>.acts{margin-top:12px;gap:10px}
 summary.button{color:var(--ink);font-size:13.5px;text-decoration:none;padding:4px 12px}
 details[open]>summary.button{background:var(--soft)}

@@ -1,12 +1,15 @@
+mod files;
 mod index;
 mod line;
 mod search;
 mod secrets;
 mod snapshot;
 mod view;
+mod visits;
 mod words;
 mod writing;
 
+use std::io::Write;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use rusqlite::params;
@@ -15,12 +18,12 @@ use crate::clock::Moment;
 use crate::db::Db;
 
 pub(crate) use line::{
-    Change, ChangeId, IMPORT, Line, LineId, ME, NewLine, PersonId, State, TEAM, WEB,
+    Attached, Change, ChangeId, IMPORT, Line, LineId, ME, NewLine, PersonId, State, TEAM, WEB,
 };
 pub(crate) use search::Hit;
 pub(crate) use secrets::secret_in;
 use snapshot::Snapshot;
-pub(crate) use view::{Event, Past, View, Viewer};
+pub(crate) use view::{Event, View, Viewer};
 pub(crate) use words::{composed, folder_name, spelled};
 pub(crate) use writing::{Writing, erase_private};
 
@@ -30,7 +33,7 @@ const FORGOTTEN_DAYS: i64 = 30;
 pub(crate) struct Memory {
     db: Arc<Db>,
     watch: Mutex<rusqlite::Connection>,
-    latest: Mutex<Option<(i64, Arc<Snapshot>)>>,
+    latest: Mutex<(Option<i64>, Arc<Snapshot>)>,
 }
 
 impl Memory {
@@ -39,7 +42,7 @@ impl Memory {
         Ok(Self {
             db,
             watch: Mutex::new(watch),
-            latest: Mutex::new(None),
+            latest: Mutex::default(),
         })
     }
 
@@ -48,14 +51,10 @@ impl Memory {
         let watch = self.watch.lock().unwrap_or_else(PoisonError::into_inner);
         let version = watch.query_row("PRAGMA data_version", [], |row| row.get(0))?;
         let mut latest = self.latest.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((seen, snapshot)) = latest.as_ref()
-            && *seen == version
-        {
-            return Ok(Arc::clone(snapshot));
+        if latest.0 != Some(version) {
+            *latest = (Some(version), Arc::new(Snapshot::load(&watch, &latest.1)?));
         }
-        let snapshot = Arc::new(Snapshot::load(&watch)?);
-        *latest = Some((version, Arc::clone(&snapshot)));
-        Ok(snapshot)
+        Ok(Arc::clone(&latest.1))
     }
 
     pub(crate) fn view(&self, viewer: &Viewer) -> rusqlite::Result<View> {
@@ -73,11 +72,18 @@ impl Memory {
         writing::text_of(&self.db.read(), line)
     }
 
-    pub(crate) fn file(&self, line: &Line) -> rusqlite::Result<Option<Vec<u8>>> {
-        self.db
-            .read()
-            .prepare_cached("SELECT file FROM line WHERE id = ?1")?
-            .query_row([line.id], |row| row.get(0))
+    // One piece at a time, so that neither the memory nor a reader is held for a large file.
+    pub(crate) fn copy_file(&self, line: LineId, out: &mut impl Write) -> std::io::Result<()> {
+        files::read(&self.db, line, out)
+    }
+
+    // When the person was here before, not counting the last half hour.
+    pub(crate) fn visit(&self, person: PersonId) -> rusqlite::Result<Option<Moment>> {
+        self.db.write(|tx| visits::arrive(tx, person))
+    }
+
+    pub(crate) fn last_visit(&self, person: PersonId) -> rusqlite::Result<Option<Moment>> {
+        visits::before(&self.db.read(), person)
     }
 
     pub(crate) fn write<T, E: From<rusqlite::Error>>(
@@ -86,8 +92,9 @@ impl Memory {
         agent: &str,
         work: impl FnOnce(&mut Writing<'_>) -> Result<T, E>,
     ) -> Result<T, E> {
+        let earlier = self.snapshot()?;
         let (out, erased) = self.db.write(|tx| {
-            let mut writing = Writing::begin(tx, viewer, agent)?;
+            let mut writing = Writing::begin(tx, viewer, agent, &earlier)?;
             let out = work(&mut writing)?;
             Ok::<_, E>((out, writing.erased))
         })?;

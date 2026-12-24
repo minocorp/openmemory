@@ -6,8 +6,10 @@ mark{background:var(--mark);color:inherit;border-radius:3px}
 small,.dim{color:var(--dim);font-size:13px}
 header{border-bottom:1px solid var(--rule)}
 header>div{max-width:1200px;min-height:58px;margin:auto;padding:10px 24px;display:flex;align-items:center;justify-content:space-between;gap:20px}
-header a{font-weight:700;text-decoration:none;white-space:nowrap}
-header form{flex:0 1 420px}
+header a{text-decoration:none;white-space:nowrap}
+.home-link{font-weight:700}
+.to-access{font-size:13px;color:var(--dim)}
+header form{flex:0 1 420px;margin-left:auto}
 input,textarea{width:100%;font:inherit;color:inherit;background:var(--page);border:1px solid var(--edge);border-radius:8px;padding:7px 12px}
 header input{background:var(--soft);border-color:transparent}
 textarea{resize:vertical;field-sizing:content}
@@ -38,13 +40,15 @@ section{margin-top:20px}
 .row{display:flex;flex-wrap:wrap;align-items:baseline;gap:1px 24px;padding:8px 0;border-bottom:1px solid var(--rule)}
 .row>div:first-child{flex:999 1 480px;min-width:0}
 .row p{max-width:780px}.row p:first-child{font-size:16px}
-.row b{font-weight:600;margin-right:5px}
+.row b{font-weight:600;margin-right:5px}.row b a{text-decoration:none}
+.row p,.now p,.old,.brief p{white-space:pre-line}
 .past p{color:var(--dim)}
 .record{margin-top:14px;border-top:1px solid var(--rule)}
 .by{flex:1 1 310px;display:flex;gap:14px;align-items:baseline;font-size:12.5px;line-height:21px;color:var(--dim)}
 .by>span{margin-right:auto}
 .by>a:not(.button),.by button,summary{font:inherit;color:var(--ink);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-decoration-color:var(--edge);text-underline-offset:3px}
 .by>a:not(.button),.by button{padding:8px 4px;margin:-8px -4px;white-space:nowrap}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 summary{display:inline-block;font-size:13px;color:var(--dim);padding:3px 0;list-style:none}
 summary::-webkit-details-marker{display:none}
 main>details{margin-top:6px}
@@ -54,25 +58,36 @@ button.primary{background:var(--ink);border-color:var(--ink);color:var(--page)}
 button.danger,.button.danger{color:var(--danger)}
 .editor{background:var(--soft);border-radius:12px;padding:14px;margin:8px 0}
 .editor b{font-size:16px}
-.editor label,.add label{display:block;font-size:13px;color:var(--dim);margin:8px 0 10px;max-width:780px}
+.editor label,.add label,.first label,.access label{display:block;font-size:13px;color:var(--dim);margin:0 0 14px}
+.editor label,.add label{margin:8px 0 10px;max-width:780px}
 label textarea,label input{margin-top:3px;font-size:16px;color:var(--ink)}
 .choice{display:flex;gap:14px;align-items:center;margin-top:10px}
 .choice>:first-child{flex:0 0 150px}.choice button,.choice .button{width:100%;text-align:center}
 .tools{display:flex;flex-wrap:wrap;gap:4px 22px;margin-top:26px}
 .tools details[open]{flex:1 0 100%}
 .add{max-width:560px;padding:6px 0 10px}
-.line{display:flex;gap:8px;max-width:560px;padding:6px 0 10px}
-pre{white-space:pre-wrap;font:inherit;margin:8px 0}
+.line{display:flex;gap:8px;align-items:center;max-width:560px;padding:6px 0 10px}
+pre{white-space:pre-wrap;font:inherit;margin:8px 0;max-width:780px}
+.turns{display:flex;gap:14px;align-items:center;margin-top:18px}
+.brought{display:flex;gap:18px;align-items:baseline;flex-wrap:wrap}
+.more>summary{margin-top:4px}
+.first .pick{display:block;font-size:15px;font-weight:600;color:var(--ink);margin:0}
+input[type=file]{border:0;padding:6px 0;font-weight:400;font-size:14px;background:none}
+::file-selector-button{font:inherit;font-size:13.5px;line-height:20px;color:var(--ink);background:var(--page);border:1px solid var(--edge);border-radius:7px;padding:4px 12px;margin-right:10px;cursor:pointer}
+.first .step .primary{margin-top:4px}
+.first>.line{margin-top:14px;flex-wrap:wrap}
+.problem{margin-top:12px;border-left:3px solid var(--danger)}.problem ul{margin-top:6px}
 .first{max-width:600px;margin:4vh auto 0}
 .first h1{font-size:34px;line-height:1.15;margin-bottom:8px}
 .first>p{color:var(--dim);font-size:17px;margin-bottom:22px}
+.first>.button{margin-top:4px}
 .first>.dim{font-size:14px;margin-bottom:6px}
 .step{border:1px solid var(--rule);border-radius:14px;padding:14px 18px;margin-bottom:12px}
 .say{display:flex;gap:14px;align-items:center;justify-content:space-between;font-size:17px;font-weight:600}
 .note{background:var(--soft);border-radius:10px;padding:10px 16px;margin-bottom:14px;display:flex;gap:14px;align-items:center;justify-content:space-between}
 @media(min-width:761px){.jump{display:none}}
 @media(max-width:760px){
-header>div{min-height:0;padding:8px 14px;gap:12px}header a{font-size:14px;letter-spacing:-.01em}header input{font-size:16px;padding:5px 12px}
+header>div{min-height:0;padding:8px 14px;gap:12px}.home-link{font-size:14px;letter-spacing:-.01em}header input{font-size:16px;padding:5px 12px}
 main,footer{padding-left:14px;padding-right:14px}main{padding-top:14px}
 h1{font-size:23px}
 section{margin-top:14px}

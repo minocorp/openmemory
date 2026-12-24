@@ -1,18 +1,24 @@
 mod access;
 mod agent;
 mod app;
+mod bring;
 mod clock;
 mod config;
 mod copies;
 mod db;
 mod failure;
+mod leave;
 mod memory;
 mod server;
 mod setup;
+mod told;
 mod web;
 
 pub use access::{open_page, sign_in_link};
 pub use app::App;
+pub use bring::import;
 pub use config::Config;
 pub use copies::restore;
+pub use leave::export;
 pub use server::{healthy, router, serve};
+pub use setup::{connect, connect_script, remove, setup};

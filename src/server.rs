@@ -14,6 +14,7 @@ use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::oneshot;
 use tower_http::compression::CompressionLayer;
+use tower_http::compression::predicate::{DefaultPredicate, NotForContentType, Predicate};
 use tower_http::timeout::TimeoutLayer;
 
 use crate::access;
@@ -39,26 +40,31 @@ pub fn router(app: App) -> Router {
             mcp.handle(request).await.map(Body::new)
         }
     };
+    let same_origin = from_fn_with_state(app.clone(), web::same_origin);
+    let signed_in = from_fn_with_state(app.clone(), access::browsers::keep_signed_in);
     let pages = web::router()
         .merge(access::pages())
-        .layer(from_fn_with_state(
-            app.clone(),
-            access::browsers::keep_signed_in,
-        ))
-        .layer(from_fn_with_state(app.clone(), web::same_origin));
+        .layer(signed_in.clone())
+        .layer(same_origin.clone());
+    let uploads = web::uploads().layer(signed_in).layer(same_origin);
+    let compression = CompressionLayer::new().compress_when(
+        DefaultPredicate::new().and(NotForContentType::const_new("application/zip")),
+    );
     Router::new()
         .merge(pages)
         .merge(access::endpoints())
         .route("/mcp", any(mcp))
         .route("/hook", post(hook))
         .route("/healthz", get(health))
-        .layer(from_fn_with_state(app.clone(), access::limits::enforce))
-        .layer(from_fn_with_state(app.clone(), access::headers::apply))
-        .layer(CompressionLayer::new())
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
             REQUEST_TIMEOUT,
         ))
+        // A large upload over a slow line takes longer than any other request may.
+        .merge(uploads)
+        .layer(from_fn_with_state(app.clone(), access::limits::enforce))
+        .layer(from_fn_with_state(app.clone(), access::headers::apply))
+        .layer(compression)
         .with_state(app)
 }
 

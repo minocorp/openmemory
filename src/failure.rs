@@ -9,6 +9,8 @@ pub(crate) enum Failure {
     Refused(&'static str),
     #[error("the database failed")]
     Database(#[from] rusqlite::Error),
+    #[error("a file failed")]
+    File(#[from] std::io::Error),
     #[error("a task failed")]
     Task(#[from] tokio::task::JoinError),
 }
@@ -20,6 +22,10 @@ impl IntoResponse for Failure {
             Self::Refused(_) => StatusCode::BAD_REQUEST,
             Self::Database(error) => {
                 tracing::error!(%error, "database failed");
+                StatusCode::INTERNAL_SERVER_ERROR
+            }
+            Self::File(error) => {
+                tracing::error!(%error, "file failed");
                 StatusCode::INTERNAL_SERVER_ERROR
             }
             Self::Task(error) => {

@@ -4,12 +4,16 @@ use rusqlite::{Connection, params};
 
 use crate::memory::line::{Line, LineId};
 use crate::memory::view::View;
-use crate::memory::words::{grams, is_cjk, is_stop, near, words};
+use crate::memory::words::{folder_name, grams, is_cjk, is_stop, near, words};
 
 const MOST_WORDS: usize = 40;
 const MOST_HITS: usize = 200;
 const MOST_RANKED: i64 = 2000;
 const WIDENED: usize = 4;
+// What somebody said outranks what was brought in from a file.
+const SAID: f64 = 1.0;
+const NOTE_ABOUT_SAID: f64 = 0.5;
+const NOTE: f64 = 0.1;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Hit<'a> {
@@ -65,24 +69,37 @@ pub(super) fn search<'a>(
         return Ok(Vec::new());
     }
     let all: f64 = terms.iter().map(|term| term.weight).sum();
+    let said: HashSet<String> = view
+        .holding()
+        .filter(|line| !line.is_note())
+        .map(|line| folder_name(&line.subject))
+        .collect();
     let mut hits: Vec<Hit<'a>> = ranked(db, &any.join(" OR "))?
         .into_iter()
         .filter(|(id, _)| mine.contains(id))
-        .take(MOST_HITS)
         .filter_map(|(id, rank)| {
             let got: f64 = terms
                 .iter()
                 .map(|term| term.weight * term.covered_by(id))
                 .sum();
             let cover = got / all;
+            let line = view.get(id)?;
+            let weight = if !line.is_note() {
+                SAID
+            } else if said.contains(&folder_name(&line.subject)) {
+                NOTE_ABOUT_SAID
+            } else {
+                NOTE
+            };
             Some(Hit {
-                line: view.get(id)?,
+                line,
                 cover,
-                score: rank * (0.2 + cover * cover),
+                score: rank * (0.2 + cover * cover) * weight,
             })
         })
         .collect();
     hits.sort_by(|a, b| b.score.total_cmp(&a.score));
+    hits.truncate(MOST_HITS);
     Ok(hits)
 }
 

@@ -7,7 +7,7 @@ use crate::memory::{Hit, Line, LineId, State, View, folder_name, spelled};
 const MOST: usize = 8;
 const MOST_ON_SUBJECT: usize = 60;
 const WHOLE_NOTE: usize = 20_000;
-const ALL_NAMES: usize = 2500;
+const ALL_NAMES: usize = 1000;
 
 pub(super) fn recall(speaker: &Speaker<'_>, query: &str) -> rusqlite::Result<String> {
     let query = query.trim();

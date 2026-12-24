@@ -4,7 +4,7 @@ use maud::{Html as Markup, html};
 use crate::access::browsers::Visitor;
 use crate::access::connections::{self, Listed};
 use crate::access::links;
-use crate::access::pages::{copyable, script, subject_choice};
+use crate::access::pages::{copyable, subject_choice};
 use crate::access::passkeys::{self, Stored};
 use crate::access::people::{self, Person};
 use crate::app::App;
@@ -38,6 +38,7 @@ pub(super) async fn render(
     let frame = Frame {
         title: Some("Access"),
         query: Some(""),
+        script: true,
         ..Frame::default()
     };
     Ok(page(
@@ -50,7 +51,6 @@ pub(super) async fn render(
                 @if account.me.owner { (everybody(&account, local)) }
                 (you(&account))
             }
-            (script())
         },
     ))
 }
@@ -59,7 +59,7 @@ fn load(app: &App, visitor: &Visitor) -> Result<Account, Failure> {
     let view = app.memory().view(&visitor.viewer)?;
     let mut subjects: Vec<String> = view
         .holding()
-        .filter(|line| line.subject != ME)
+        .filter(|line| line.subject != ME && !line.is_note())
         .map(|line| line.subject.clone())
         .collect();
     let db = app.db().read();

@@ -52,7 +52,7 @@ pub(super) async fn consent_page(
             let view = app.memory().view(&visitor.viewer)?;
             let mut subjects: Vec<String> = view
                 .holding()
-                .filter(|line| line.subject != ME)
+                .filter(|line| line.subject != ME && !line.is_note())
                 .map(|line| line.subject.clone())
                 .collect();
             subjects.sort();

@@ -17,7 +17,7 @@ use tempfile::TempDir;
 const BINARY: &str = env!("CARGO_BIN_EXE_openmemory");
 const TOKEN: &str = "token-of-a-test";
 
-pub fn free_port() -> u16 {
+pub(crate) fn free_port() -> u16 {
     TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
@@ -26,15 +26,15 @@ pub fn free_port() -> u16 {
 }
 
 // One computer with its data folder, and openmemory on it, running or not.
-pub struct Machine {
-    pub folder: TempDir,
+pub(crate) struct Machine {
+    pub(crate) folder: TempDir,
     port: u16,
     settings: Vec<(&'static str, String)>,
     server: Option<Child>,
 }
 
 impl Machine {
-    pub fn new(settings: Vec<(&'static str, String)>) -> Self {
+    pub(crate) fn new(settings: Vec<(&'static str, String)>) -> Self {
         Self {
             folder: tempfile::tempdir().unwrap(),
             port: free_port(),
@@ -43,7 +43,7 @@ impl Machine {
         }
     }
 
-    pub fn running(settings: Vec<(&'static str, String)>) -> Self {
+    pub(crate) fn running(settings: Vec<(&'static str, String)>) -> Self {
         let mut machine = Self::new(settings);
         machine.start();
         machine.sign_in();
@@ -60,7 +60,7 @@ impl Machine {
         command
     }
 
-    pub fn start(&mut self) {
+    pub(crate) fn start(&mut self) {
         let log = File::options()
             .create(true)
             .append(true)
@@ -79,14 +79,14 @@ impl Machine {
         });
     }
 
-    pub fn kill(&mut self) {
+    pub(crate) fn kill(&mut self) {
         if let Some(mut server) = self.server.take() {
             server.kill().unwrap();
             server.wait().unwrap();
         }
     }
 
-    pub fn signal_kill(&self) {
+    pub(crate) fn signal_kill(&self) {
         let pid = self.server.as_ref().unwrap().id().to_string();
         assert!(
             Command::new("kill")
@@ -97,7 +97,7 @@ impl Machine {
         );
     }
 
-    pub fn stop(&mut self) {
+    pub(crate) fn stop(&mut self) {
         if let Some(mut server) = self.server.take() {
             let pid = server.id().to_string();
             assert!(Command::new("kill").arg(pid).status().unwrap().success());
@@ -105,11 +105,11 @@ impl Machine {
         }
     }
 
-    pub fn run(&self, arguments: &[&str]) -> Output {
+    pub(crate) fn run(&self, arguments: &[&str]) -> Output {
         self.command().args(arguments).output().unwrap()
     }
 
-    pub fn restore(&self, arguments: &[&str]) -> Result<String, String> {
+    pub(crate) fn restore(&self, arguments: &[&str]) -> Result<String, String> {
         let output = self.run(&[&["restore"], arguments].concat());
         let text = |bytes| String::from_utf8(bytes).unwrap();
         if output.status.success() {
@@ -119,21 +119,21 @@ impl Machine {
         }
     }
 
-    pub fn log(&self) -> String {
+    pub(crate) fn log(&self) -> String {
         std::fs::read_to_string(self.folder.path().join("log")).unwrap_or_default()
     }
 
-    pub fn path(&self, name: &str) -> PathBuf {
+    pub(crate) fn path(&self, name: &str) -> PathBuf {
         self.folder.path().join(name)
     }
 
-    pub fn database(&self) -> Connection {
+    pub(crate) fn database(&self) -> Connection {
         let database = Connection::open(self.path("memory.db")).unwrap();
         database.busy_timeout(Duration::from_secs(5)).unwrap();
         database
     }
 
-    pub fn sign_in(&self) {
+    pub(crate) fn sign_in(&self) {
         let hash = URL_SAFE_NO_PAD.encode(Sha256::digest(TOKEN));
         self.database()
             .execute_batch(&format!(
@@ -165,25 +165,25 @@ impl Machine {
     }
 
     // Whether openmemory answered "Saved".
-    pub fn try_save(&self, text: &str) -> bool {
+    pub(crate) fn try_save(&self, text: &str) -> bool {
         let line = json!({"subject": "Acme", "label": text, "text": text});
         self.call("remember", &json!({"lines": [line]}))
             .is_some_and(|answer| answer.starts_with("Saved"))
     }
 
-    pub fn save(&self, text: &str) {
+    pub(crate) fn save(&self, text: &str) {
         assert!(self.try_save(text), "{}", self.log());
     }
 
-    pub fn forget(&self, id: i64) {
+    pub(crate) fn forget(&self, id: i64) {
         self.call("forget", &json!({"ids": [id]})).unwrap();
     }
 
-    pub fn texts(&self) -> Vec<String> {
+    pub(crate) fn texts(&self) -> Vec<String> {
         texts(&self.path("memory.db"))
     }
 
-    pub fn today_here(&self) -> PathBuf {
+    pub(crate) fn today_here(&self) -> PathBuf {
         self.path(&format!("copies/{}.db", day(0)))
     }
 }
@@ -194,7 +194,7 @@ impl Drop for Machine {
     }
 }
 
-pub fn day(ago: i64) -> String {
+pub(crate) fn day(ago: i64) -> String {
     jiff::Timestamp::now()
         .to_zoned_datetime(jiff::tz::TimeZone::system())
         .date()
@@ -202,7 +202,7 @@ pub fn day(ago: i64) -> String {
         .to_string()
 }
 
-pub fn texts(database: &Path) -> Vec<String> {
+pub(crate) fn texts(database: &Path) -> Vec<String> {
     let database = Connection::open(database).unwrap();
     database
         .prepare("SELECT text FROM line ORDER BY id")
@@ -213,14 +213,14 @@ pub fn texts(database: &Path) -> Vec<String> {
         .unwrap()
 }
 
-pub fn unpacked(packed: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn unpacked(packed: &[u8]) -> Option<Vec<u8>> {
     let mut whole = Vec::new();
     GzDecoder::new(packed).read_to_end(&mut whole).ok()?;
     Some(whole)
 }
 
 // The lines in a compressed copy, none if it is not there or not whole.
-pub fn texts_in(packed: Option<&[u8]>) -> Vec<String> {
+pub(crate) fn texts_in(packed: Option<&[u8]>) -> Vec<String> {
     let Some(whole) = packed.and_then(unpacked) else {
         return Vec::new();
     };
@@ -229,13 +229,13 @@ pub fn texts_in(packed: Option<&[u8]>) -> Vec<String> {
     texts(file.path())
 }
 
-pub fn holds(bytes: &[u8], word: &str) -> bool {
+pub(crate) fn holds(bytes: &[u8], word: &str) -> bool {
     bytes
         .windows(word.len())
         .any(|part| part == word.as_bytes())
 }
 
-pub fn wait(what: &str, mut done: impl FnMut() -> bool) {
+pub(crate) fn wait(what: &str, mut done: impl FnMut() -> bool) {
     let until = Instant::now() + Duration::from_secs(40);
     while !done() {
         assert!(Instant::now() < until, "waited too long for {what}");

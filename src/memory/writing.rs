@@ -1,11 +1,13 @@
 use std::cell::OnceCell;
 use std::sync::Arc;
 
+use rusqlite::blob::ZeroBlob;
 use rusqlite::{Connection, params};
 
 use crate::clock::Moment;
+use crate::memory::files::{self, unreadable};
 use crate::memory::index;
-use crate::memory::line::{ChangeId, Line, LineId, ME, NewLine, PersonId};
+use crate::memory::line::{Attached, ChangeId, Line, LineId, ME, NewLine, PersonId};
 use crate::memory::snapshot::Snapshot;
 use crate::memory::view::{View, Viewer};
 
@@ -24,13 +26,14 @@ impl<'tx> Writing<'tx> {
         tx: &'tx Connection,
         viewer: &Viewer,
         agent: &str,
+        earlier: &Snapshot,
     ) -> rusqlite::Result<Self> {
         Ok(Self {
             tx,
             viewer: viewer.clone(),
             agent: agent.to_owned(),
             change: OnceCell::new(),
-            view: look(tx, viewer)?,
+            view: look(tx, viewer, earlier)?,
             erased: false,
         })
     }
@@ -44,7 +47,7 @@ impl<'tx> Writing<'tx> {
     }
 
     fn look_again(&mut self) -> rusqlite::Result<()> {
-        self.view = look(self.tx, &self.viewer)?;
+        self.view = look(self.tx, &self.viewer, &self.view.snapshot)?;
         Ok(())
     }
 
@@ -65,18 +68,17 @@ impl<'tx> Writing<'tx> {
         Ok(id)
     }
 
-    pub(crate) fn add_all<'a>(
-        &mut self,
-        news: impl IntoIterator<Item = (NewLine<'a>, Option<LineId>)>,
-    ) -> rusqlite::Result<()> {
-        for (new, ends) in news {
-            self.put(&new, ends.as_slice())?;
-        }
-        self.look_again()
-    }
-
     fn put(&self, new: &NewLine<'_>, ends: &[LineId]) -> rusqlite::Result<LineId> {
-        let (filename, file) = new.file.unzip();
+        let (filename, size) = match new.file {
+            Some(Attached::Upload { name, content }) => (
+                Some(name),
+                Some(content.metadata().map_err(unreadable)?.len()),
+            ),
+            Some(Attached::From(old)) => {
+                (old.filename.as_deref(), Some(files::size(self.tx, old.id)?))
+            }
+            None => (None, None),
+        };
         self.tx
             .prepare_cached(
                 "INSERT INTO line
@@ -94,12 +96,31 @@ impl<'tx> Writing<'tx> {
                 Moment::now(),
                 self.change()?,
                 filename,
-                file,
+                size.map(ZeroBlob),
             ])?;
         let id = LineId(self.tx.last_insert_rowid());
+        match new.file {
+            Some(Attached::Upload { content, .. }) => files::fill(self.tx, id, content)?,
+            Some(Attached::From(old)) => files::copy(self.tx, old.id, id)?,
+            None => {}
+        }
         index::add(self.tx, id)?;
         self.end(id, ends)?;
         Ok(id)
+    }
+
+    // A note of many: the view is not read again, which would take as long as all before it.
+    pub(crate) fn bring(
+        &mut self,
+        new: &NewLine<'_>,
+        ends: Option<LineId>,
+    ) -> rusqlite::Result<LineId> {
+        self.put(new, ends.as_slice())
+    }
+
+    // The save of this writing, once it has added or forgotten something.
+    pub(crate) fn made(&self) -> Option<ChangeId> {
+        self.change.get().copied()
     }
 
     fn end(&self, by: LineId, olds: &[LineId]) -> rusqlite::Result<()> {
@@ -169,10 +190,10 @@ impl<'tx> Writing<'tx> {
     }
 }
 
-fn look(db: &Connection, viewer: &Viewer) -> rusqlite::Result<View> {
+fn look(db: &Connection, viewer: &Viewer, earlier: &Snapshot) -> rusqlite::Result<View> {
     Ok(View {
         viewer: viewer.clone(),
-        snapshot: Arc::new(Snapshot::load(db)?),
+        snapshot: Arc::new(Snapshot::load(db, earlier)?),
     })
 }
 

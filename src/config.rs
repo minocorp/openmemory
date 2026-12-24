@@ -6,8 +6,8 @@ use url::{Host, Url};
 
 use crate::access::limits::Proxy;
 
-const FILE: &str = "openmemory.env";
-const LISTEN: &str = "127.0.0.1:6366";
+pub(crate) const FILE: &str = "openmemory.env";
+pub(crate) const LISTEN: &str = "127.0.0.1:6366";
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ConfigError {
@@ -45,8 +45,7 @@ impl Config {
 
     pub fn in_folder(data: &Path) -> Result<Self, ConfigError> {
         let file = std::fs::read_to_string(data.join(FILE))
-            .map(|text| read(&text))
-            .unwrap_or_default();
+            .map_or_else(|_| HashMap::new(), |text| read(&text));
         let listen: SocketAddr = setting(&file, "OPENMEMORY_LISTEN")
             .unwrap_or_else(|| LISTEN.to_owned())
             .parse()

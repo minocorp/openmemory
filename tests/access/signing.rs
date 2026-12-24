@@ -113,12 +113,7 @@ async fn nobody_gets_anything_without_signing_in() {
 
     let visitor = server.browser();
     for path in [
-        "/access",
-        "/access.js",
-        "/sign-in",
-        "/",
-        "/healthz",
-        "/nowhere",
+        "/access", "/app.js", "/sign-in", "/", "/healthz", "/nowhere",
     ] {
         let reply = visitor.get(path).await;
         assert!(!reply.text.contains("Heron"), "{path}");

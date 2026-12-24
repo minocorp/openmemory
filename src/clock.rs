@@ -1,6 +1,17 @@
+use std::sync::OnceLock;
+
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, ZonedDateTime, civil::Date};
 use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
+
+// The time zone of the owner, for a setting that only the settings file holds.
+static ZONE: OnceLock<TimeZone> = OnceLock::new();
+
+pub(crate) fn use_zone(name: &str) {
+    if let Ok(zone) = TimeZone::get(name) {
+        ZONE.get_or_init(|| zone);
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Moment(Timestamp);
@@ -39,8 +50,9 @@ impl Moment {
         self.0.duration_since(earlier.0)
     }
 
-    fn local(self) -> ZonedDateTime {
-        self.0.to_zoned_datetime(TimeZone::system())
+    pub(crate) fn local(self) -> ZonedDateTime {
+        self.0
+            .to_zoned_datetime(ZONE.get().cloned().unwrap_or_else(TimeZone::system))
     }
 
     pub(crate) fn date(self) -> Date {
