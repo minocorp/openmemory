@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use anyhow::{Context, bail};
+use anyhow::{Context, anyhow, bail};
 use jiff::civil::Date;
 use rusqlite::Connection;
 use rusqlite::backup::Backup;
@@ -9,7 +9,7 @@ use rusqlite::backup::Backup;
 use crate::clock::Moment;
 use crate::config::Config;
 use crate::copies::place::{DAY, Kept, LATEST, Place};
-use crate::copies::{day_of, days_here, files};
+use crate::copies::{day_of, days_here, files, in_short};
 use crate::db;
 
 #[derive(Debug)]
@@ -32,10 +32,13 @@ pub async fn restore(config: &Config, day: Option<Date>) -> anyhow::Result<Strin
         .with_context(|| format!("create {}", config.data.display()))?;
     let place = Place::configured(config)?;
     let kept = match &place {
-        Some(place) => place
-            .list()
-            .await
-            .with_context(|| format!("cannot read the copies in {}", place.name))?,
+        Some(place) => place.list().await.map_err(|error| {
+            anyhow!(
+                "cannot read the copies in {}: {}",
+                place.name,
+                error.root_cause()
+            )
+        })?,
         None => Vec::new(),
     };
     let fetched = config.data.join("restoring.db");
@@ -65,8 +68,8 @@ pub async fn restore(config: &Config, day: Option<Date>) -> anyhow::Result<Strin
             Err(error) => {
                 files::remove(&fetched)?;
                 damaged.push(match candidate.from {
-                    From::Place(name) => format!("{name} in {source} ({error:#})"),
-                    From::Folder(_) => format!("{source} ({error:#})"),
+                    From::Place(name) => format!("{name} in {source} ({})", in_short(&error)),
+                    From::Folder(_) => format!("{source} ({})", in_short(&error)),
                 });
             }
         }

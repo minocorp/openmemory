@@ -3,6 +3,7 @@ mod place;
 mod restore;
 
 use std::path::{Path, PathBuf};
+use std::pin::pin;
 use std::time::Duration;
 
 use anyhow::Context;
@@ -79,9 +80,14 @@ pub(crate) async fn run(app: App, place: Option<Place>, mut stop: Receiver<()>) 
             continue;
         }
         let started = Instant::now();
+        let mut attempt = pin!(copy(&app, place.as_ref()));
         let outcome = tokio::select! {
-            _ = &mut stop => break,
-            outcome = copy(&app, place.as_ref()) => outcome,
+            outcome = &mut attempt => outcome,
+            // A second copy beside it would write the same files, so this one gets the time.
+            _ = &mut stop => {
+                let _ = timeout(LAST_SEND, attempt).await;
+                return;
+            }
         };
         match outcome {
             Ok(()) => {
@@ -95,7 +101,7 @@ pub(crate) async fn run(app: App, place: Option<Place>, mut stop: Receiver<()>) 
             Err(error) => {
                 if failures == 0 {
                     tracing::warn!(
-                        error = format!("{error:#}"),
+                        error = in_short(&error),
                         "a copy failed; it is tried again until it works"
                     );
                     remember_failure(&data);
@@ -112,6 +118,16 @@ pub(crate) async fn run(app: App, place: Option<Place>, mut stop: Receiver<()>) 
     }
 }
 
+// The S3 client repeats every cause in the one above it, so the first and the last are enough.
+fn in_short(error: &anyhow::Error) -> String {
+    let (first, root) = (error.to_string(), error.root_cause().to_string());
+    if first == root {
+        first
+    } else {
+        format!("{first}: {root}")
+    }
+}
+
 fn tidy(app: &App) -> rusqlite::Result<()> {
     app.memory().empty_trash()?;
     app.db().write(|tx| access::remove_expired(tx))
@@ -125,7 +141,10 @@ async fn copy(app: &App, place: Option<&Place>) -> anyhow::Result<()> {
         files::blocking(move || keep_here(&data, &database)).await
     };
     if let Some(place) = place {
-        place.send(&data, &database).await?;
+        place
+            .send(&data, &database)
+            .await
+            .with_context(|| format!("copy to {}", place.name))?;
     }
     local
 }
@@ -136,7 +155,9 @@ fn keep_here(data: &Path, database: &Path) -> anyhow::Result<()> {
     for entry in std::fs::read_dir(&folder)? {
         let path = entry?.path();
         let name = path.file_name().and_then(|name| name.to_str());
-        let unfinished = name.is_some_and(|name| name.ends_with(".partial"));
+        // What a send or a kill left behind may hold what has been erased since.
+        let unfinished =
+            name.is_some_and(|name| name.ends_with(".partial") || name.starts_with("latest"));
         if unfinished
             || name
                 .and_then(|name| day_of(name, ".db"))

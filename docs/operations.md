@@ -61,7 +61,7 @@ and `OPENMEMORY_PUBLIC_URL=https://<machine>.<tailnet>.ts.net`.
 
 Copies are not encrypted: give them a bucket or folder that only you can read. Versioning or object lock on the bucket keeps erased lines longer than fourteen days, so leave them off, and let the bucket abort unfinished multipart uploads after a day.
 
-TLS to the bucket is checked against the certificates of the system. For a private certificate authority on Linux, point `SSL_CERT_FILE` at a file that holds it (and the public ones, if needed); on a Mac add it to the keychain.
+TLS to the bucket is checked against the certificates of the system. For a private certificate authority on Linux, point `SSL_CERT_FILE` at a file that holds its certificate; on a Mac add it to the keychain. The server must present a certificate that is not itself an authority: a self-signed one needs `-addext basicConstraints=critical,CA:FALSE`, which `openssl req -x509` does not add.
 
 ## Restore
 

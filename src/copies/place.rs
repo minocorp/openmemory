@@ -114,7 +114,7 @@ impl Place {
                 put_packed(&*store, &folder, path, &name).await?;
             }
         }
-        let now = folder.join("latest.partial.db");
+        let now = folder.join("latest.db");
         let (from, to) = (database.to_owned(), now.clone());
         files::blocking(move || files::snapshot(&from, &to)).await?;
         let sent = put_packed(&*store, &folder, now.clone(), LATEST).await;

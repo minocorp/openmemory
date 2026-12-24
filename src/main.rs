@@ -38,7 +38,11 @@ async fn main() -> anyhow::Result<()> {
     let config = Config::load()?;
     match Cli::parse().command {
         Command::Restore { day } => {
-            println!("{}", openmemory::restore(&config, day).await?);
+            writeln!(
+                std::io::stdout(),
+                "{}",
+                openmemory::restore(&config, day).await?
+            )?;
             Ok(())
         }
         Command::Health => openmemory::healthy(&config),

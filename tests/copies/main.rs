@@ -334,7 +334,7 @@ fn a_kill_during_a_copy_leaves_the_last_good_one() {
             .filter_map(Result::ok)
             .any(|entry| {
                 let name = entry.file_name().to_string_lossy().into_owned();
-                name.contains(".partial") || name.contains('#')
+                name.contains(".partial") || name == "latest.db" || name.contains('#')
             })
     };
     for _ in 0..3 {
