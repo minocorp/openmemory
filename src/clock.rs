@@ -14,6 +14,19 @@ impl Moment {
         Self(Timestamp::from_second(at.as_second()).unwrap_or(at))
     }
 
+    pub(crate) fn from_seconds(seconds: i64) -> Self {
+        Self(Timestamp::from_second(seconds).unwrap_or_default())
+    }
+
+    pub(crate) fn date_and_time(self) -> String {
+        self.local().strftime("%-d %B %Y at %H:%M").to_string()
+    }
+
+    // Fit for the name of a file.
+    pub(crate) fn stamp(self) -> String {
+        self.local().strftime("%Y%m%d-%H%M%S").to_string()
+    }
+
     pub(crate) fn days_ago(days: i64) -> Self {
         Self::now().plus(SignedDuration::from_hours(-24 * days))
     }
@@ -53,6 +66,14 @@ impl Moment {
 
 pub(crate) fn today() -> Date {
     Moment::now().date()
+}
+
+impl std::str::FromStr for Moment {
+    type Err = jiff::Error;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        text.parse().map(Self)
+    }
 }
 
 impl std::fmt::Display for Moment {

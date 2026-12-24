@@ -7,24 +7,36 @@ on:
 
 permissions:
   contents: read
-  packages: write
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
 
 jobs:
-  build:
+  version:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tag matches the crate version
+        run: test "${GITHUB_REF_NAME#v}" = "$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)"
+
+  linux:
+    needs: version
+    # On main there is no version to check, and a skipped need must not skip the build.
+    if: ${{ !cancelled() && !failure() }}
     strategy:
-      fail-fast: true
       matrix:
-        image:
-          - name: openmemory
-            context: .
-          - name: openmemory-postgres
-            context: postgres
-        platform:
+        include:
           - arch: amd64
+            triple: x86_64-unknown-linux-musl
             runner: ubuntu-latest
           - arch: arm64
+            triple: aarch64-unknown-linux-musl
             runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.platform.runner }}
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
@@ -36,11 +48,10 @@ jobs:
       - id: build
         uses: docker/build-push-action@v7
         with:
-          context: ${{ matrix.image.context }}
-          platforms: linux/${{ matrix.platform.arch }}
-          outputs: type=image,name=ghcr.io/${{ github.repository_owner }}/${{ matrix.image.name }},push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=gha,scope=${{ matrix.image.name }}-${{ matrix.platform.arch }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.image.name }}-${{ matrix.platform.arch }}
+          context: .
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
       - run: |
           mkdir -p digests
           touch "digests/${DIGEST#sha256:}"
@@ -48,21 +59,38 @@ jobs:
           DIGEST: ${{ steps.build.outputs.digest }}
       - uses: actions/upload-artifact@v7
         with:
-          name: digests_${{ matrix.image.name }}_${{ matrix.platform.arch }}
+          name: digest_${{ matrix.arch }}
           path: digests/*
           if-no-files-found: error
+      # The released binary is the one in the image.
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: binary
+          outputs: type=local,dest=out
+      - if: startsWith(github.ref, 'refs/tags/v')
+        run: tar -czf "openmemory-$TRIPLE.tar.gz" -C out openmemory
+        env:
+          TRIPLE: ${{ matrix.triple }}
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v7
+        with:
+          name: binary_${{ matrix.triple }}
+          path: openmemory-${{ matrix.triple }}.tar.gz
+          if-no-files-found: error
 
-  publish:
-    needs: build
-    strategy:
-      matrix:
-        image: [openmemory, openmemory-postgres]
+  image:
+    needs: linux
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
+    permissions:
+      packages: write
     steps:
       - uses: actions/download-artifact@v8
         with:
           path: digests
-          pattern: digests_${{ matrix.image }}_*
+          pattern: digest_*
           merge-multiple: true
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
@@ -73,57 +101,47 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          images: ${{ env.IMAGE }}
           tags: |
             type=ref,event=branch
             type=sha
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
       - working-directory: digests
-        env:
-          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
         run: |
-          docker buildx imagetools create \
-            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
-            $(printf "$IMAGE@sha256:%s " *)
+          mapfile -t tags < <(jq -r '.tags[] | "-t", .' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          images=()
+          for digest in *; do images+=("$IMAGE@sha256:$digest"); done
+          docker buildx imagetools create "${tags[@]}" "${images[@]}"
 
-  cli:
+  macos:
+    needs: version
     if: startsWith(github.ref, 'refs/tags/v')
     strategy:
-      fail-fast: true
       matrix:
-        target:
-          - triple: x86_64-unknown-linux-musl
-            runner: ubuntu-latest
-          - triple: aarch64-unknown-linux-musl
-            runner: ubuntu-24.04-arm
-          - triple: aarch64-apple-darwin
-            runner: macos-latest
-          - triple: x86_64-apple-darwin
-            runner: macos-latest
-    runs-on: ${{ matrix.target.runner }}
+        triple: [aarch64-apple-darwin, x86_64-apple-darwin]
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Tag matches the crate version
-        run: test "${GITHUB_REF_NAME#v}" = "$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)"
       - run: rustup toolchain install
-      - run: rustup target add ${{ matrix.target.triple }}
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y musl-tools cmake
-      - run: cargo build -p openmemory-cli --release --locked --target ${{ matrix.target.triple }}
+      - run: rustup target add "$TRIPLE"
         env:
-          SQLX_OFFLINE: "true"
-      - run: tar -czf "openmemory-$TARGET.tar.gz" -C "target/$TARGET/release" openmemory
+          TRIPLE: ${{ matrix.triple }}
+      - run: cargo build --release --locked --target "$TRIPLE"
         env:
-          TARGET: ${{ matrix.target.triple }}
+          TRIPLE: ${{ matrix.triple }}
+      - run: tar -czf "openmemory-$TRIPLE.tar.gz" -C "target/$TRIPLE/release" openmemory
+        env:
+          TRIPLE: ${{ matrix.triple }}
       - uses: actions/upload-artifact@v7
         with:
-          name: cli_${{ matrix.target.triple }}
-          path: openmemory-${{ matrix.target.triple }}.tar.gz
+          name: binary_${{ matrix.triple }}
+          path: openmemory-${{ matrix.triple }}.tar.gz
           if-no-files-found: error
 
   attach:
-    needs: cli
+    needs: [linux, image, macos]
+    if: ${{ !cancelled() && !failure() && startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -134,7 +152,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: assets
-          pattern: cli_*
+          pattern: binary_*
           merge-multiple: true
       - working-directory: assets
         run: sha256sum openmemory-*.tar.gz > SHA256SUMS

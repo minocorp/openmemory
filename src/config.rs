@@ -60,6 +60,15 @@ impl Config {
         setting(&self.file, name)
     }
 
+    pub(crate) fn settings_starting(&self, prefix: &str) -> HashMap<String, String> {
+        let mut found = self.file.clone();
+        found.extend(std::env::vars_os().filter_map(|(name, value)| {
+            Some((name.into_string().ok()?, value.into_string().ok()?))
+        }));
+        found.retain(|name, value| name.starts_with(prefix) && !value.is_empty());
+        found
+    }
+
     pub(crate) fn database(&self) -> PathBuf {
         self.data.join("memory.db")
     }

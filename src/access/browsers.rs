@@ -28,6 +28,12 @@ pub(crate) fn sign_in(db: &Connection, person: PersonId) -> rusqlite::Result<Sec
     Ok(token)
 }
 
+pub(super) fn remove_expired(db: &Connection) -> rusqlite::Result<()> {
+    db.prepare_cached("DELETE FROM browser WHERE used_at <= ?1")?
+        .execute([Moment::days_ago(DAYS)])?;
+    Ok(())
+}
+
 pub(crate) fn cookie(app: &App, token: &Secret) -> String {
     let secure = if app.config().public_url.is_local() {
         ""
