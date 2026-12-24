@@ -1,13 +1,11 @@
 use axum::extract::{Form, Query, State};
 use axum::response::{Html, IntoResponse, Redirect, Response};
-use jiff::SignedDuration;
 use maud::html;
 use serde::Deserialize;
 
 use crate::access::browsers::Visitor;
 use crate::app::App;
-use crate::clock::Moment;
-use crate::copies::KEPT_DAYS;
+use crate::copies;
 use crate::failure::Failure;
 use crate::memory::{LineId, View, WEB};
 use crate::told::title;
@@ -121,9 +119,7 @@ pub(super) async fn erase(
         let Some(name) = gone else {
             return Ok(Redirect::to("/").into_response());
         };
-        let last = Moment::now()
-            .plus(SignedDuration::from_hours(24 * KEPT_DAYS))
-            .full_date();
+        let last = copies::last_one_gone();
         let content = html! {
             div.first {
                 h1 { "Erased" }

@@ -1,7 +1,7 @@
 // What can be done on the page of a subject.
 use maud::{Html as Markup, html};
 
-use crate::copies::KEPT_DAYS;
+use crate::copies;
 use crate::failure::Failure;
 use crate::memory::{Line, ME, TEAM};
 use crate::told::date;
@@ -21,9 +21,7 @@ pub(super) fn erase_link(screen: &Screen<'_>, line: &Line) -> Markup {
 
 pub(super) fn editor(screen: &Screen<'_>, line: &Line) -> Markup {
     let own = line.person == screen.view.person();
-    let gone = crate::clock::Moment::now()
-        .plus(jiff::SignedDuration::from_hours(24 * KEPT_DAYS))
-        .full_date();
+    let gone = copies::last_one_gone();
     html! {
         li {
             div.editor id={ "l" (line.id) } {

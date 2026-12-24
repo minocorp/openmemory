@@ -22,7 +22,7 @@ pub(crate) use place::Place;
 pub use restore::restore;
 
 // The erase page promises that a copy holding an erased line is gone after this long.
-pub(crate) const KEPT_DAYS: i64 = 14;
+const KEPT_DAYS: i64 = 14;
 
 const FOLDER: &str = "copies";
 const FAILING: &str = "failing-since";
@@ -32,6 +32,13 @@ const LONGEST_GAP: Duration = Duration::from_secs(25);
 // `latest` holds a change at most this long after it, as far as the line allows.
 const WITHIN: Duration = Duration::from_secs(30);
 const LAST_SEND: Duration = Duration::from_secs(8);
+
+// The day by which every copy of what is erased now is gone.
+pub(crate) fn last_one_gone() -> String {
+    Moment::now()
+        .plus(SignedDuration::from_hours(24 * KEPT_DAYS))
+        .full_date()
+}
 
 pub(crate) fn warning(config: &Config) -> Option<String> {
     let since = std::fs::read_to_string(marker(&config.data)).ok()?;
