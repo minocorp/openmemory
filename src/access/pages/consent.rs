@@ -16,7 +16,6 @@ use crate::access::secret::Secret;
 use crate::app::App;
 use crate::config::is_loopback;
 use crate::failure::Failure;
-use crate::memory::ME;
 
 use request::{Asked, asked, target};
 
@@ -51,13 +50,7 @@ pub(super) async fn consent_page(
     let (name, subjects) = app
         .run(move |app| {
             let view = app.memory().view(&visitor.viewer)?;
-            let mut subjects: Vec<String> = view
-                .holding()
-                .filter(|line| line.subject != ME && !line.is_note())
-                .map(|line| line.subject.clone())
-                .collect();
-            subjects.sort();
-            subjects.dedup();
+            let subjects = Vec::from_iter(view.shared_subjects());
             let person = people::get(&app.db().read(), visitor.viewer.person)?;
             Ok::<_, rusqlite::Error>((
                 person.map_or_else(String::new, |person| person.name),

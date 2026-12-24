@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use crate::memory::line::{Change, ChangeId, Line, LineId, ME, PersonId, State};
@@ -82,6 +82,14 @@ impl View {
 
     pub(crate) fn holding(&self) -> impl DoubleEndedIterator<Item = &Line> {
         self.said().filter(|line| line.is_now())
+    }
+
+    // What a connection can be limited to.
+    pub(crate) fn shared_subjects(&self) -> BTreeSet<String> {
+        self.holding()
+            .filter(|line| !line.is_private() && !line.is_note())
+            .map(|line| line.subject.clone())
+            .collect()
     }
 
     pub(crate) fn get(&self, id: LineId) -> Option<&Line> {

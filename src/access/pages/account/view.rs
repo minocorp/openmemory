@@ -9,7 +9,6 @@ use crate::access::passkeys::{self, Stored};
 use crate::access::people::{self, Person};
 use crate::app::App;
 use crate::failure::Failure;
-use crate::memory::ME;
 use crate::web::page::{Frame, page};
 
 pub(super) enum Shown {
@@ -57,11 +56,7 @@ pub(super) async fn render(
 
 fn load(app: &App, visitor: &Visitor) -> Result<Account, Failure> {
     let view = app.memory().view(&visitor.viewer)?;
-    let mut subjects: Vec<String> = view
-        .holding()
-        .filter(|line| line.subject != ME && !line.is_note())
-        .map(|line| line.subject.clone())
-        .collect();
+    let mut subjects = view.shared_subjects();
     let db = app.db().read();
     let id = visitor.viewer.person;
     let connections = connections::list(&db, id)?;
@@ -72,14 +67,12 @@ fn load(app: &App, visitor: &Visitor) -> Result<Account, Failure> {
             .filter_map(|connection| connection.limits.clone())
             .flatten(),
     );
-    subjects.sort();
-    subjects.dedup();
     Ok(Account {
         me: people::get(&db, id)?.ok_or(Failure::NotFound)?,
         people: people::all(&db)?,
         connections,
         passkeys: passkeys::list(&db, id)?,
-        subjects,
+        subjects: Vec::from_iter(subjects),
         invitations: links::invitations(&db)?,
     })
 }
