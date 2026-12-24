@@ -88,7 +88,7 @@ impl Endpoint<'_> {
     // One line of curl: it gives up after a second, and then says that nothing can be saved.
     fn hook(&self, header: &str) -> String {
         format!(
-            "curl -sfm3 --connect-timeout 1 -H {header} --data-binary @- {}/hook || echo '{AWAY}'",
+            "curl -sfm3 --connect-timeout 1 -H {header} -H 'Content-Type: application/json' --data-binary @- {}/hook || echo '{AWAY}'",
             self.address
         )
     }
@@ -191,3 +191,6 @@ pub(super) fn disconnect(machine: &Machine) -> Disconnected {
     }
     Disconnected(outcome)
 }
+
+#[cfg(test)]
+mod tests;
