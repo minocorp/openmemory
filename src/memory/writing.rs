@@ -5,7 +5,7 @@ use rusqlite::{Connection, params};
 
 use crate::clock::Moment;
 use crate::memory::index;
-use crate::memory::line::{ChangeId, Line, LineId, NewLine};
+use crate::memory::line::{ChangeId, Line, LineId, ME, NewLine, PersonId};
 use crate::memory::snapshot::Snapshot;
 use crate::memory::view::{View, Viewer};
 
@@ -182,6 +182,17 @@ pub(super) fn text_of(db: &Connection, line: &Line) -> rusqlite::Result<String> 
     }
     db.prepare_cached("SELECT text FROM line WHERE id = ?1")?
         .query_row([line.id], |row| row.get(0))
+}
+
+pub(crate) fn erase_private(db: &Connection, person: PersonId) -> rusqlite::Result<()> {
+    let lines: Vec<LineId> = db
+        .prepare_cached("SELECT id FROM line WHERE person = ?1 AND subject = ?2")?
+        .query_map(params![person, ME], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for id in lines {
+        erase(db, id)?;
+    }
+    Ok(())
 }
 
 pub(super) fn erase(db: &Connection, id: LineId) -> rusqlite::Result<()> {

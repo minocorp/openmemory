@@ -1,7 +1,9 @@
 use axum::extract::FromRequestParts;
-use axum::http::header::AUTHORIZATION;
+use axum::http::header::{AUTHORIZATION, WWW_AUTHENTICATE};
 use axum::http::request::Parts;
+use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
+use jiff::SignedDuration;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::access::secret::Secret;
@@ -16,72 +18,254 @@ pub(crate) struct NewConnection<'a> {
     pub(crate) place: &'a str,
 }
 
+#[derive(Debug)]
+pub(crate) struct Listed {
+    pub(crate) id: i64,
+    pub(crate) agent: String,
+    pub(crate) place: String,
+    pub(crate) chat_app: bool,
+    pub(crate) limits: Option<Vec<String>>,
+    pub(crate) used_at: Option<Moment>,
+}
+
 pub(crate) fn add(db: &Connection, new: &NewConnection<'_>) -> rusqlite::Result<Secret> {
     let token = Secret::new();
+    insert(db, new, Some(&token.hash()), None)?;
+    Ok(token)
+}
+
+// One agent on one machine has one fixed token, so connecting again does not pile up.
+pub(crate) fn renew(db: &Connection, new: &NewConnection<'_>) -> rusqlite::Result<Secret> {
+    let old: Vec<i64> = db
+        .prepare_cached(
+            "SELECT id FROM connection
+             WHERE person = ?1 AND agent = ?2 AND place = ?3 AND token_hash IS NOT NULL",
+        )?
+        .query_map(params![new.person, new.agent, new.place], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut limits = None;
+    for id in old {
+        limits = limits.or(limits_of(db, id)?);
+        db.execute("DELETE FROM connection WHERE id = ?1", [id])?;
+    }
+    let token = add(db, new)?;
+    limit(db, new.person, db.last_insert_rowid(), limits.as_deref())?;
+    Ok(token)
+}
+
+pub(crate) fn authorize(
+    db: &Connection,
+    new: &NewConnection<'_>,
+    client: &str,
+) -> rusqlite::Result<i64> {
+    insert(db, new, None, Some(client))?;
+    Ok(db.last_insert_rowid())
+}
+
+// An approval that never led to a sign-in, or one nobody renewed, leaves nothing behind.
+pub(crate) fn forget_unfinished(db: &Connection) -> rusqlite::Result<()> {
+    db.execute(
+        "DELETE FROM connection
+         WHERE client IS NOT NULL
+           AND id NOT IN (SELECT connection FROM refresh_token WHERE expires_at > ?1)
+           AND id NOT IN (SELECT connection FROM code WHERE expires_at > ?1 AND used_at IS NULL)",
+        [Moment::now()],
+    )?;
+    Ok(())
+}
+
+fn insert(
+    db: &Connection,
+    new: &NewConnection<'_>,
+    token_hash: Option<&str>,
+    client: Option<&str>,
+) -> rusqlite::Result<()> {
     db.prepare_cached(
-        "INSERT INTO connection (person, agent, place, token_hash, made_at)
-         VALUES (?1, ?2, ?3, ?4, ?5)",
+        "INSERT INTO connection (person, agent, place, token_hash, client, made_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
     )?
     .execute(params![
         new.person,
         new.agent,
         new.place,
-        token.hash(),
+        token_hash,
+        client,
         Moment::now()
     ])?;
-    Ok(token)
+    Ok(())
 }
 
-pub(crate) fn caller(db: &Connection, token: &Secret) -> rusqlite::Result<Option<Caller>> {
+pub(crate) fn caller(db: &Connection, token: &Secret) -> rusqlite::Result<Option<Found>> {
     let found = db
         .prepare_cached(
-            "SELECT connection.id, connection.person, connection.agent, connection.limited
+            "SELECT connection.id, connection.person, connection.agent, connection.used_at
              FROM connection
              JOIN person ON person.id = connection.person
-             WHERE connection.token_hash = ?1 AND person.removed_at IS NULL",
+             WHERE (connection.token_hash = ?1 OR connection.id =
+                      (SELECT connection FROM access_token WHERE hash = ?1 AND expires_at > ?2))
+               AND person.removed_at IS NULL",
         )?
-        .query_row([token.hash()], |row| {
+        .query_row(params![token.hash(), Moment::now()], |row| {
             Ok((
                 row.get::<_, i64>(0)?,
                 row.get::<_, PersonId>(1)?,
                 row.get::<_, String>(2)?,
-                row.get::<_, bool>(3)?,
+                row.get::<_, Option<Moment>>(3)?,
             ))
         })
         .optional()?;
-    let Some((id, person, agent, limited)) = found else {
+    let Some((id, person, agent, used_at)) = found else {
         return Ok(None);
     };
-    let limits = limited.then(|| subjects(db, id)).transpose()?;
-    Ok(Some(Caller {
-        viewer: Viewer { person, limits },
-        agent,
+    Ok(Some(Found {
+        id,
+        stale: used_at.is_none_or(|used| Moment::now().since(used) >= SignedDuration::from_mins(1)),
+        caller: Caller {
+            viewer: Viewer {
+                person,
+                limits: limits_of(db, id)?,
+            },
+            agent,
+        },
     }))
 }
 
-fn subjects(db: &Connection, connection: i64) -> rusqlite::Result<Vec<String>> {
-    db.prepare_cached("SELECT subject FROM connection_subject WHERE connection = ?1")?
-        .query_map([connection], |row| row.get(0))?
-        .collect()
+pub(crate) struct Found {
+    id: i64,
+    stale: bool,
+    caller: Caller,
+}
+
+fn limits_of(db: &Connection, id: i64) -> rusqlite::Result<Option<Vec<String>>> {
+    let limited: bool = db
+        .prepare_cached("SELECT limited FROM connection WHERE id = ?1")?
+        .query_row([id], |row| row.get(0))?;
+    limited
+        .then(|| {
+            db.prepare_cached(
+                "SELECT subject FROM connection_subject WHERE connection = ?1 ORDER BY subject",
+            )?
+            .query_map([id], |row| row.get(0))?
+            .collect()
+        })
+        .transpose()
+}
+
+pub(crate) fn list(db: &Connection, person: PersonId) -> rusqlite::Result<Vec<Listed>> {
+    let mut listed: Vec<Listed> = db
+        .prepare_cached(
+            "SELECT id, agent, place, client IS NOT NULL, used_at
+             FROM connection
+             WHERE person = ?1
+             ORDER BY agent, place, id",
+        )?
+        .query_map([person], |row| {
+            Ok(Listed {
+                id: row.get(0)?,
+                agent: row.get(1)?,
+                place: row.get(2)?,
+                chat_app: row.get(3)?,
+                used_at: row.get(4)?,
+                limits: None,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    for connection in &mut listed {
+        connection.limits = limits_of(db, connection.id)?;
+    }
+    Ok(listed)
+}
+
+// The person is part of every change, so nobody touches a connection of somebody else.
+pub(crate) fn rename(
+    db: &Connection,
+    person: PersonId,
+    id: i64,
+    agent: &str,
+) -> rusqlite::Result<bool> {
+    let changed = db.execute(
+        "UPDATE connection SET agent = ?1 WHERE id = ?2 AND person = ?3",
+        params![agent, id, person],
+    )?;
+    Ok(changed > 0)
+}
+
+pub(crate) fn limit(
+    db: &Connection,
+    person: PersonId,
+    id: i64,
+    subjects: Option<&[String]>,
+) -> rusqlite::Result<bool> {
+    let changed = db.execute(
+        "UPDATE connection SET limited = ?1 WHERE id = ?2 AND person = ?3",
+        params![subjects.is_some(), id, person],
+    )?;
+    if changed == 0 {
+        return Ok(false);
+    }
+    db.execute("DELETE FROM connection_subject WHERE connection = ?1", [id])?;
+    for subject in subjects.unwrap_or_default() {
+        db.execute(
+            "INSERT OR IGNORE INTO connection_subject (connection, subject) VALUES (?1, ?2)",
+            params![id, subject],
+        )?;
+    }
+    Ok(true)
+}
+
+pub(crate) fn disconnect(db: &Connection, person: PersonId, id: i64) -> rusqlite::Result<bool> {
+    let gone = db.execute(
+        "DELETE FROM connection WHERE id = ?1 AND person = ?2",
+        params![id, person],
+    )?;
+    Ok(gone > 0)
+}
+
+fn use_token(app: &App, token: &Secret) -> rusqlite::Result<Option<Caller>> {
+    let found = caller(&app.db().read(), token)?;
+    let Some(found) = found else {
+        return Ok(None);
+    };
+    if found.stale {
+        app.db().write(|tx| {
+            tx.prepare_cached("UPDATE connection SET used_at = ?1 WHERE id = ?2")?
+                .execute(params![Moment::now(), found.id])
+        })?;
+    }
+    Ok(Some(found.caller))
+}
+
+// RFC 9728: the client learns from this header where to start signing in.
+fn challenge(app: &App, error: &str) -> Response {
+    let metadata = app
+        .config()
+        .public_url
+        .join("/.well-known/oauth-protected-resource/mcp");
+    let value = format!(r#"Bearer {error}resource_metadata="{metadata}""#);
+    let value =
+        HeaderValue::from_str(&value).unwrap_or_else(|_| HeaderValue::from_static("Bearer"));
+    (StatusCode::UNAUTHORIZED, [(WWW_AUTHENTICATE, value)]).into_response()
 }
 
 impl FromRequestParts<App> for Caller {
     type Rejection = Response;
 
     async fn from_request_parts(parts: &mut Parts, app: &App) -> Result<Self, Response> {
-        let token = parts
-            .headers
-            .get(AUTHORIZATION)
-            .and_then(|value| value.to_str().ok())
+        let Some(header) = parts.headers.get(AUTHORIZATION) else {
+            return Err(challenge(app, ""));
+        };
+        let token = header
+            .to_str()
+            .ok()
             .and_then(|value| value.split_once(' '))
             .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
             .map(|(_, token)| Secret::given(token.trim()));
         let Some(token) = token else {
-            return Err(axum::http::StatusCode::UNAUTHORIZED.into_response());
+            return Err(challenge(app, r#"error="invalid_token", "#));
         };
-        app.run(move |app| caller(&app.db().read(), &token))
+        app.run(move |app| use_token(app, &token))
             .await
             .map_err(IntoResponse::into_response)?
-            .ok_or_else(|| axum::http::StatusCode::UNAUTHORIZED.into_response())
+            .ok_or_else(|| challenge(app, r#"error="invalid_token", "#))
     }
 }
