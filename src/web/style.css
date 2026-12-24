@@ -102,10 +102,10 @@ main,footer{padding-left:14px;padding-right:14px}main{padding-top:10px}
 h1{font-size:23px}
 section{margin-top:14px}
 .changed{margin:10px -14px 0;padding:0 14px;border-radius:0}
-.change,.group{display:block}.change{padding:5px 0 4px}.change .by,.fresh .by{line-height:18px}.change .dim{display:inline;margin-left:6px}
-.old{font-size:14px;margin:0}.now p{font-size:16px;line-height:22px;margin-bottom:1px}.now::before{line-height:22px}
-.fact{display:block;padding:5px 0}.fresh>.fact{display:flex;flex-direction:column;padding:5px 0 4px}.fresh .head{display:contents}.fresh .lead{order:1}.fresh .body{order:2}.fresh .by{order:3}.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 12px}.fresh .label{display:inline;margin-left:4px}.known .lead{flex:1 1 140px;min-width:0}.known .by{margin-left:auto}.fresh .fact .by{justify-content:flex-start}
-.body p{line-height:1.38}.home h2.added{margin-top:6px;font-size:15px;padding-bottom:2px}.fresh .body p{line-height:20px}
+.change,.group{display:block}.change{padding:9px 0 8px}.change .by,.fresh .by{line-height:20px}.change .dim{display:inline;margin-left:6px}
+.old{font-size:14px;margin:1px 0}.now p{font-size:16px;line-height:22px;margin-bottom:1px}.now::before{line-height:22px}
+.fact{display:block;padding:5px 0}.fresh>.fact{display:flex;flex-direction:column;padding:9px 0 8px}.fresh .head{display:contents}.fresh .lead{order:1}.fresh .body{order:2}.fresh .by{order:3}.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 12px}.fresh .label{display:inline;margin-left:4px}.known .lead{flex:1 1 140px;min-width:0}.known .by{margin-left:auto}.fresh .fact .by{justify-content:flex-start}
+.body p{line-height:1.38}.home h2.added{margin-top:16px;font-size:16px;padding-bottom:4px}.fresh .body p{line-height:20px}
 .brief summary{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"label said" "text text";gap:1px 12px;padding:6px 0}.text{-webkit-line-clamp:4;font-size:16px;line-height:1.4}
 .brief>p,.brief>div,.brief>a{margin-left:0}
 .row{padding:6px 0;line-height:1.4}.row>div:first-child{flex-basis:100%}
