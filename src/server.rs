@@ -1,5 +1,5 @@
-use std::io::{Read, Write};
-use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
+use std::io::{ErrorKind, Read, Write};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
 use std::time::Duration;
 
 use anyhow::Context;
@@ -13,7 +13,8 @@ use axum::routing::{any, get, post};
 use axum::{Json, Router};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, watch};
+use tokio::task::JoinSet;
 use tower_http::compression::CompressionLayer;
 use tower_http::compression::predicate::{DefaultPredicate, NotForContentType, Predicate};
 use tower_http::timeout::TimeoutLayer;
@@ -134,11 +135,46 @@ pub(crate) fn answers(address: SocketAddr, limit: Duration) -> std::io::Result<b
     Ok(answer.starts_with("HTTP/1.1 200") && answer.contains("\r\n\r\nok"))
 }
 
+// A browser may ask for localhost on either loopback address, so both have to be ours:
+// whoever held the other one would be handed this memory's sign-in links and cookie.
+async fn listeners(listen: SocketAddr) -> anyhow::Result<Vec<TcpListener>> {
+    let first = bind(listen).await?;
+    let other: IpAddr = match listen.ip() {
+        IpAddr::V4(Ipv4Addr::LOCALHOST) => Ipv6Addr::LOCALHOST.into(),
+        IpAddr::V6(Ipv6Addr::LOCALHOST) => Ipv4Addr::LOCALHOST.into(),
+        _ => return Ok(vec![first]),
+    };
+    let port = first.local_addr().context("ask for the port")?.port();
+    Ok(match bind(SocketAddr::new(other, port)).await {
+        Ok(second) => vec![first, second],
+        Err(error) if taken(&error) => return Err(error),
+        // A machine may be without IPv6 or without IPv4.
+        Err(_) => vec![first],
+    })
+}
+
+async fn bind(address: SocketAddr) -> anyhow::Result<TcpListener> {
+    TcpListener::bind(address).await.map_err(|error| {
+        let what = if error.kind() == ErrorKind::AddrInUse {
+            format!(
+                "{address} is taken by another program: stop that one, or set OPENMEMORY_LISTEN to another port"
+            )
+        } else {
+            format!("listen on {address}")
+        };
+        anyhow::Error::new(error).context(what)
+    })
+}
+
+fn taken(error: &anyhow::Error) -> bool {
+    error
+        .downcast_ref::<std::io::Error>()
+        .is_some_and(|error| error.kind() == ErrorKind::AddrInUse)
+}
+
 pub async fn serve(app: App) -> anyhow::Result<()> {
     let listen = app.config().listen;
-    let listener = TcpListener::bind(listen)
-        .await
-        .with_context(|| format!("listen on {listen}"))?;
+    let listeners = listeners(listen).await?;
     let mut stop = signal(SignalKind::terminate()).context("wait for the stop signal")?;
     let place = copies::Place::configured(app.config())?;
     let (stopping, stopped) = oneshot::channel();
@@ -152,15 +188,46 @@ pub async fn serve(app: App) -> anyhow::Result<()> {
         tracing::info!("nobody uses this memory yet, open this link to start: {link}");
     }
     let service = router(app).into_make_service_with_connect_info::<SocketAddr>();
-    axum::serve(listener, service)
-        .with_graceful_shutdown(async move {
-            tokio::select! {
-                _ = stop.recv() => {}
-                _ = tokio::signal::ctrl_c() => {}
-            }
-        })
-        .await
-        .context("serve")?;
+    let (ending, ended) = watch::channel(());
+    let mut servers = JoinSet::new();
+    for listener in listeners {
+        let mut ended = ended.clone();
+        let server = axum::serve(listener, service.clone()).with_graceful_shutdown(async move {
+            let _ = ended.changed().await;
+        });
+        servers.spawn(server.into_future());
+    }
+    tokio::select! {
+        _ = stop.recv() => {}
+        _ = tokio::signal::ctrl_c() => {}
+    }
+    let _ = ending.send(());
+    while let Some(served) = servers.join_next().await {
+        served.context("serve")?.context("serve")?;
+    }
     let _ = stopping.send(());
     copies.await.context("finish the copies")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_local_address_means_both_loopback_addresses_or_neither() {
+        let ours = listeners("127.0.0.1:0".parse().unwrap()).await.unwrap();
+        let port = ours[0].local_addr().unwrap().port();
+        for address in [format!("127.0.0.1:{port}"), format!("[::1]:{port}")] {
+            assert!(TcpStream::connect(address).is_ok());
+        }
+        let theirs = std::net::TcpListener::bind("[::1]:0").unwrap();
+        let port = theirs.local_addr().unwrap().port();
+        let refused = listeners(SocketAddr::new(Ipv4Addr::LOCALHOST.into(), port))
+            .await
+            .unwrap_err();
+        assert!(
+            refused.to_string().contains("taken by another program"),
+            "{refused}"
+        );
+    }
 }
