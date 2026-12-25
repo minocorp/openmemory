@@ -109,3 +109,12 @@ async fn removing_takes_the_connections_off_the_server_too() {
     assert_eq!(working, 0);
     assert!(!text(&home.path(".cursor/mcp.json")).contains("openmemory"));
 }
+
+// A new Mac has not got the program's folder on PATH.
+#[test]
+fn the_commands_in_the_readme_say_where_the_program_is() {
+    let readme = include_str!("../../README.md");
+    for bare in ["`openmemory ", "\nopenmemory "] {
+        assert!(!readme.contains(bare), "{bare:?}");
+    }
+}

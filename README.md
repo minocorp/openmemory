@@ -22,7 +22,7 @@ It is not a notebook, a document store, a record of your sessions, an index of y
 3. Tell one agent: `Remember that I send invoices on the last Friday of the month.`
 4. Ask another: `When do I send invoices?`
 
-Run the same command again to update. Installed an agent later? Run `openmemory setup`.
+Run the same command again to update. Installed an agent later? Run `~/.local/bin/openmemory setup`.
 
 ## Agents
 
@@ -45,7 +45,7 @@ Lines under `me` are how you want things done, and only you see them. Passwords,
 
 ## Another machine, chat apps, other people
 
-All three need the memory to be reachable at an HTTPS address. Put a reverse proxy in front of port 6366, or use Tailscale (`tailscale serve --bg 6366` for your own machines, `tailscale funnel --bg 6366` for chat apps), then write the address into `~/.openmemory/openmemory.env` and run `openmemory setup`:
+All three need the memory to be reachable at an HTTPS address. Put a reverse proxy in front of port 6366, or use Tailscale (`tailscale serve --bg 6366` for your own machines, `tailscale funnel --bg 6366` for chat apps), then write the address into `~/.openmemory/openmemory.env` and run `~/.local/bin/openmemory setup`:
 
 ```
 OPENMEMORY_PUBLIC_URL=https://memory.example.com
@@ -57,12 +57,12 @@ OPENMEMORY_PUBLIC_URL=https://memory.example.com
 
 ## Where your memory is
 
-In one SQLite file, `~/.openmemory/memory.db`. A copy a day is kept for 14 days in `~/.openmemory/copies`. To have copies elsewhere as well, set `OPENMEMORY_COPIES` to a folder or `s3://bucket/prefix`; `openmemory restore` brings the newest back. Details are in [operations](docs/operations.md).
+In one SQLite file, `~/.openmemory/memory.db`. A copy a day is kept for 14 days in `~/.openmemory/copies`. To have copies elsewhere as well, set `OPENMEMORY_COPIES` to a folder or `s3://bucket/prefix`; `~/.local/bin/openmemory restore` brings the newest back. Details are in [operations](docs/operations.md).
 
 ## Leave
 
 ```
-openmemory remove
+~/.local/bin/openmemory remove
 ```
 
 It takes the service and every agent's entry away and leaves your memory where it is. The page can download everything first.

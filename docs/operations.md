@@ -69,7 +69,7 @@ TLS to the bucket is checked against the certificates of the system. For a priva
 On a new machine, with the same `OPENMEMORY_COPIES` and `AWS_*` settings:
 
 ```
-openmemory restore
+~/.local/bin/openmemory restore
 docker compose run --rm openmemory restore    # on a server
 ```
 
