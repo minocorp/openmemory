@@ -48,8 +48,8 @@ fn line() -> Value {
     json!({"type": "object", "required": ["subject", "label", "text"], "properties": {
         "subject": text("Who or what it is about, e.g. \"Acme\" or \"clients/Acme\"; \"team\" for how the team works. \"me\" for how this user wants things done and what is private to them: nobody else sees it."),
         "label": text("2-4 words naming the thing, e.g. \"monthly fee\"."),
-        "text": text("What is so, short, in the language they used: \"450,000 KRW\". A later change goes in here with its dates: \"38 EUR until 28 February 2027, 44 from 1 March 2027\". If something ended, say so."),
-        "why": text("The reason, if one was given."),
+        "text": text("What holds now, short, in the language they used: \"450,000 KRW\". What a line replaces is kept as history: do not retell it. Lines are dated: name a date only for a change still to come: \"38 EUR until 28 February 2027, 44 from 1 March 2027\". If something ended and nothing takes its place, say so."),
+        "why": text("The reason, if one was given and the text does not say it already."),
         "unfinished": {"type": "boolean", "description": "True for work they stopped partway: say what was done, how it went and what is next."},
         "replaces": numbers("The #numbers of every line this changes, ends or finishes, also when that is only implied. When a whole thing ends (sold, cancelled, left), recall it first and name all of its lines. They are kept as history."),
     }})
