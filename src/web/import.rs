@@ -49,7 +49,7 @@ async fn ask(State(app): State<App>, visitor: Visitor) -> Result<Html<String>, F
     Ok(framed(html! {
         div.first {
             h1 { "Bring your notes" }
-            p { "Markdown and text files arrive as they are, each under its own path. What you say later outranks them." }
+            p { "Only Markdown and text files (.md, .markdown, .txt) are taken; anything else stays behind. Each arrives as it is, under its own path. What you say later outranks them." }
             @if !others.is_empty() { p { (others.join(" and ")) " will see them too." } }
             div.step {
                 label.pick { "Choose a folder" input id="folder" type="file" webkitdirectory multiple; }

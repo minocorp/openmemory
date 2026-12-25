@@ -284,6 +284,7 @@ async fn the_import_page_says_who_will_see_the_notes() -> Outcome {
     let memory = Memory::new()?;
     let alone = memory.mino.get("/import").await?;
     assert!(!alone.says("will see them"));
+    assert!(alone.says("Only Markdown and text files"));
     memory.another("dana")?;
     let shared = memory.mino.get("/import").await?;
     assert!(shared.says("Dana will see them too"), "{}", shared.body());
