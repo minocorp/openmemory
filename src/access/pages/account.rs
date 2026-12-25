@@ -2,6 +2,7 @@ mod view;
 
 use axum::Json;
 use axum::extract::{Path, State};
+use axum::http::HeaderMap;
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use serde_json::{Value, json};
 use webauthn_rs::prelude::RegisterPublicKeyCredential;
@@ -12,7 +13,7 @@ use crate::access::pages::signing::Finish;
 use crate::access::pages::{Fields, chosen_subjects};
 use crate::access::passkeys::{self, Registrant};
 use crate::access::people::BAD_NAME;
-use crate::access::{connections, people};
+use crate::access::{browsers, connections, people};
 use crate::app::App;
 use crate::failure::Failure;
 use crate::memory::PersonId;
@@ -107,11 +108,14 @@ pub(super) async fn add_passkey(
 pub(super) async fn remove_passkey(
     State(app): State<App>,
     visitor: Visitor,
+    headers: HeaderMap,
     fields: Fields,
 ) -> Result<Response, Failure> {
     let id = fields.get("id").unwrap_or_default().to_owned();
     let me = visitor.viewer.person;
+    let known = app.clone();
     change(&app, move |tx| {
+        browsers::sign_out_elsewhere(&known, tx, &headers, me)?;
         passkeys::remove(tx, me, &id)?
             .then_some(())
             .ok_or(Failure::NotFound)

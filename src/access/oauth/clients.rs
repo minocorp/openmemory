@@ -20,6 +20,7 @@ const LONGEST_URL: usize = 2048;
 const LONGEST_NAME: usize = 128;
 const MOST_REDIRECTS: usize = 10;
 const UNUSED_DAYS: i64 = 30;
+const MOST_UNUSED: i64 = 1000;
 const GRANT_TYPES: [&str; 3] = [
     "authorization_code",
     "refresh_token",
@@ -59,6 +60,7 @@ pub(crate) fn registered(db: &Connection, id: &str) -> rusqlite::Result<Option<C
     })
 }
 
+// Strangers may register, so only so many that nobody approved wait at one time.
 fn store(db: &Connection, client: &Client) -> rusqlite::Result<()> {
     db.execute(
         "INSERT INTO client (id, name, redirect_uris, made_at) VALUES (?1, ?2, ?3, ?4)
@@ -69,6 +71,12 @@ fn store(db: &Connection, client: &Client) -> rusqlite::Result<()> {
             json!(client.redirect_uris).to_string(),
             Moment::now()
         ],
+    )?;
+    db.execute(
+        "DELETE FROM client
+         WHERE id NOT IN (SELECT client FROM connection WHERE client IS NOT NULL)
+           AND id NOT IN (SELECT id FROM client ORDER BY made_at DESC, rowid DESC LIMIT ?1)",
+        [MOST_UNUSED],
     )?;
     Ok(())
 }

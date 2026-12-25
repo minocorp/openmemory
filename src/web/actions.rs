@@ -8,7 +8,7 @@ use crate::app::App;
 use crate::failure::Failure;
 use crate::memory::{
     Attached, ChangeId, ENDED, Line, LineId, ME, NewLine, TEAM, Turn, WEB, Writing, composed,
-    reserved, secret_in, spelled,
+    one_line, reserved, secret_in, spelled,
 };
 use crate::web::pieces::link;
 use crate::web::unsaved::{signed_out, unsaved};
@@ -200,8 +200,8 @@ pub(super) async fn rename(
 ) -> Result<Redirect, Failure> {
     screen(app, visitor, move |screen| {
         let from = form.subject;
-        let to = typed(&form.to).replace('\n', " ");
-        let to = to.trim_matches('/');
+        let to = one_line(&form.to);
+        let to = to.trim_matches('/').trim();
         if to.is_empty() || reserved(to) == Some(ME) || matches!(from.as_str(), ME | TEAM) {
             return Ok(Redirect::to(&link(&from)));
         }

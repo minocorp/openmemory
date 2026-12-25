@@ -150,7 +150,9 @@ fn is_named_after(name: &str, host: &str) -> bool {
     }
     labels.last().is_some_and(|label| {
         let label = letters(label);
-        label.chars().count() >= 3 && letters(name).starts_with(&label)
+        let first = name.split(|c: char| !c.is_alphanumeric()).next();
+        label.chars().count() >= 3
+            && (letters(name) == label || first.is_some_and(|word| letters(word) == label))
     })
 }
 
@@ -233,6 +235,7 @@ mod tests {
             ("Claude", "evil.example"),
             ("Claude", "claude.attacker.io"),
             ("Claude", "ai.example"),
+            ("Claude", "cla.example"),
             ("Claude evil", "evil.example"),
             ("\u{1F642}", "claude.ai"),
         ] {

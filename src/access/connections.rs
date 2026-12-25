@@ -10,7 +10,7 @@ use crate::access::secret::Secret;
 use crate::agent::Caller;
 use crate::app::App;
 use crate::clock::Moment;
-use crate::memory::{PersonId, Viewer};
+use crate::memory::{IMPORT, PersonId, Viewer, WEB};
 
 pub(crate) struct NewConnection<'a> {
     pub(crate) person: PersonId,
@@ -26,6 +26,18 @@ pub(crate) struct Listed {
     pub(crate) chat_app: bool,
     pub(crate) limits: Option<Vec<String>>,
     pub(crate) used_at: Option<Moment>,
+}
+
+// Two names say where a line came from when no agent saved it, and no agent may take them.
+fn free_name(agent: &str) -> String {
+    if [IMPORT, WEB]
+        .iter()
+        .any(|taken| agent.eq_ignore_ascii_case(taken))
+    {
+        format!("{agent} app")
+    } else {
+        agent.to_owned()
+    }
 }
 
 // One agent on one machine has one fixed token, so connecting again does not pile up.
@@ -84,7 +96,7 @@ fn insert(
     )?
     .execute(params![
         new.person,
-        new.agent,
+        free_name(new.agent),
         new.place,
         token_hash,
         client,
@@ -193,7 +205,7 @@ pub(crate) fn rename(
 ) -> rusqlite::Result<bool> {
     let changed = db.execute(
         "UPDATE connection SET agent = ?1 WHERE id = ?2 AND person = ?3 AND removed_at IS NULL",
-        params![agent, id, person],
+        params![free_name(agent), id, person],
     )?;
     Ok(changed > 0)
 }

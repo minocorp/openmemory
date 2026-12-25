@@ -162,12 +162,7 @@ async fn an_agent_that_replaces_a_note_is_told_the_note_still_holds() -> Outcome
         .mino
         .call("remember", json!({"lines": [{"subject": "Acme", "label": "fee", "text": "200 euros", "replaces": [1]}]}))
         .await?;
-    assert!(
-        answer.contains("#1")
-            && !answer.starts_with("Saved #2 Acme · fee: 200 euros\n")
-            && answer != "Saved #2 Acme · fee: 200 euros",
-        "{answer}"
-    );
+    assert!(answer.contains("#1 is a note from a file"), "{answer}");
     Ok(())
 }
 

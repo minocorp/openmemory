@@ -76,6 +76,10 @@ impl View {
         self.snapshot.lines().iter().filter(|line| self.sees(line))
     }
 
+    pub(super) fn hides_lines(&self) -> bool {
+        self.snapshot.lines().iter().any(|line| !self.sees(line))
+    }
+
     pub(crate) fn lines(&self) -> impl DoubleEndedIterator<Item = &Line> {
         self.said().filter(|line| line.state != State::Removed)
     }

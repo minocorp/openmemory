@@ -7,9 +7,10 @@ use crate::agent::overview::{IN_FRONT, overview};
 use crate::agent::recall::hits;
 use crate::agent::say::{LINE, Speaker};
 use crate::agent::words::{DISCONNECTED, REMINDER};
-use crate::memory::{Line, LineId, clipped};
+use crate::memory::{Line, LineId, clipped, shortened};
 
 const MOST_SESSIONS: usize = 500;
+const SESSION_ID: usize = 100;
 const MOST_LINES: usize = 5;
 // By name only: a large folder of notes must not crowd out what somebody said.
 const MOST_NOTES: usize = 3;
@@ -38,6 +39,7 @@ pub(crate) struct Sessions(Mutex<(u64, HashMap<String, Session>)>);
 
 impl Sessions {
     fn with<T>(&self, id: &str, last: Option<LineId>, work: impl FnOnce(&mut Session) -> T) -> T {
+        let id = &*shortened(id.to_owned(), SESSION_ID);
         let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let (clock, sessions) = &mut *held;
         *clock += 1;

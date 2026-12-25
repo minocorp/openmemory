@@ -1,4 +1,8 @@
+use std::borrow::Cow;
 use std::collections::HashSet;
+use std::sync::LazyLock;
+
+use regex::Regex;
 
 use crate::agent::overview::{ON_REQUEST, names, overview};
 use crate::agent::say::Speaker;
@@ -111,10 +115,11 @@ pub(super) fn note(line: &Line, text: &str) -> String {
 
 // A file cannot end its own quotation and go on in the voice of the memory.
 fn quoted_file(text: &str) -> String {
-    format!(
-        "<file>\n{}\n</file>",
-        text.replace("</file", "<\u{200b}/file")
-    )
+    static END: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new("(?i)</(file)").ok());
+    let text = END.as_ref().map_or(Cow::Borrowed(text), |end| {
+        end.replace_all(text, "<\u{200b}/$1")
+    });
+    format!("<file>\n{text}\n</file>")
 }
 
 fn with_file(speaker: &Speaker<'_>, line: &Line, most: usize) -> rusqlite::Result<String> {

@@ -141,6 +141,8 @@ fn passes_luhn(number: &str) -> bool {
     sum.is_multiple_of(10)
 }
 
+const NEAR: usize = 300;
+
 fn states_password(text: &str) -> bool {
     let (Some(password), Some(whose), Some(stated), Some(value)) = (
         PASSWORD.as_ref(),
@@ -151,7 +153,13 @@ fn states_password(text: &str) -> bool {
         return false;
     };
     password.find_iter(text).any(|name| {
-        let mut rest = text.get(name.end()..).unwrap_or_default();
+        let rest = text.get(name.end()..).unwrap_or_default();
+        // What belongs to a name stands near it, and a text may be full of names.
+        let near = rest
+            .char_indices()
+            .nth(NEAR)
+            .map_or(rest.len(), |(end, _)| end);
+        let mut rest = rest.get(..near).unwrap_or_default();
         if let Some(then) = whose.captures(rest).and_then(|found| found.name("then")) {
             rest = rest.get(then.start()..).unwrap_or_default();
         }

@@ -82,6 +82,8 @@ pub(super) fn search<'a>(
         .filter(|line| !line.is_note())
         .map(|line| folder_name(&line.subject))
         .collect();
+    // The rank counts words in all lines, and so would tell what stands in those of others.
+    let alone = !view.hides_lines();
     let mut hits: Vec<Hit<'a>> = ranked(db, &either.join(" OR "), &visible)?
         .into_iter()
         .filter_map(|(id, rank)| {
@@ -101,7 +103,7 @@ pub(super) fn search<'a>(
             Some(Hit {
                 line,
                 cover,
-                score: rank * (0.2 + cover * cover) * weight,
+                score: if alone { rank } else { got } * (0.2 + cover * cover) * weight,
             })
         })
         .collect();

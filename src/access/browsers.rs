@@ -45,6 +45,21 @@ pub(crate) fn sign_out(app: &App, db: &Connection, headers: &HeaderMap) -> rusql
     Ok(())
 }
 
+// A lost device loses its passkey, and must not stay signed in either.
+pub(crate) fn sign_out_elsewhere(
+    app: &App,
+    db: &Connection,
+    headers: &HeaderMap,
+    person: PersonId,
+) -> rusqlite::Result<()> {
+    let here = presented(app, headers).map(|token| token.hash());
+    db.execute(
+        "DELETE FROM browser WHERE person = ?1 AND token_hash IS NOT ?2",
+        params![person, here],
+    )?;
+    Ok(())
+}
+
 pub(crate) fn cookie(app: &App, token: &Secret) -> String {
     set_cookie(app, token.expose(), DAYS * 24 * 3600)
 }

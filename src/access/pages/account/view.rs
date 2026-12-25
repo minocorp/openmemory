@@ -281,7 +281,7 @@ fn you(account: &Account) -> Markup {
                                 form method="post" action="/access/passkeys/remove" {
                                     input type="hidden" name="id" value=(passkey.id);
                                     p {
-                                        "It no longer signs you in here."
+                                        "It no longer signs you in here, and all your other browsers are signed out."
                                         @if account.passkeys.len() == 1 { " It is your only one: after that you need a new link." }
                                     }
                                     button.danger { "Remove this passkey" }
