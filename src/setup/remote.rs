@@ -9,9 +9,11 @@ use serde_json::json;
 
 use crate::access::secret::Secret;
 use crate::config::{Config, PublicUrl};
+use crate::db;
 use crate::setup::agents::{self, Agent};
 use crate::setup::files::{self, Holds};
 use crate::setup::machine::{self, Machine};
+use crate::setup::service::Keeper;
 
 const SCRIPT: &str = include_str!("connect.sh");
 
@@ -63,7 +65,48 @@ pub fn connect(config: Config, address: &str) -> anyhow::Result<()> {
         "The agents here now use the memory at {}.",
         address.origin()
     );
+    if outcome.any() {
+        for sentence in leave_own_memory(&machine, Keeper::here(), &address)? {
+            println!("{sentence}");
+        }
+    }
     Ok(())
+}
+
+// Nothing here uses a memory of this machine's own any more, and it must not seem to.
+fn leave_own_memory(
+    machine: &Machine,
+    keeper: Keeper,
+    address: &PublicUrl,
+) -> anyhow::Result<Vec<String>> {
+    let mut said = Vec::new();
+    if keeper.installed(machine) {
+        keeper.remove(machine)?;
+        said.push("The memory service of this machine is stopped and removed.".to_owned());
+    }
+    let memory = machine.data.join("memory.db");
+    if !memory.exists() {
+        return Ok(said);
+    }
+    let lines: i64 = db::connect(&memory)
+        .and_then(|db| {
+            let now = "SELECT count(*) FROM line WHERE forgotten_by IS NULL";
+            db.query_row(now, [], |row| row.get(0))
+        })
+        .with_context(|| format!("read {}", memory.display()))?;
+    if lines > 0 {
+        let noun = if lines == 1 { "line" } else { "lines" };
+        said.push(format!(
+            "This machine's own memory holds {lines} {noun}, in {}.",
+            memory.display()
+        ));
+        said.push(format!(
+            "To bring them along, run `{} export memory.zip` and give that file to {}; lines on \"me\" stay behind.",
+            machine.typed(),
+            address.join("/import")
+        ));
+    }
+    Ok(said)
 }
 
 // Written beside the tokens of a memory on another machine, and gone with them.
@@ -112,6 +155,7 @@ fn ask(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::App;
 
     #[test]
     fn the_script_carries_the_address_and_only_a_harmless_code() {
@@ -120,5 +164,37 @@ mod tests {
             "printf '%s' 'ab-1_rm-rf' | \"$tmp/openmemory\" connect 'https://memory.example.com'"
         ));
         assert!(!script.contains('@'));
+    }
+
+    #[test]
+    fn a_memory_of_this_machines_own_is_pointed_out() {
+        let folder = tempfile::tempdir().unwrap();
+        let machine = Machine {
+            home: folder.path().to_owned(),
+            data: folder.path().join(".openmemory"),
+            variable: |_| None,
+        };
+        let address = PublicUrl::parse("https://memory.example.com").unwrap();
+        let said = |machine| leave_own_memory(machine, Keeper::Nobody, &address).unwrap();
+        assert_eq!(said(&machine), Vec::<String>::new());
+        let app = App::open(Config::in_folder(&machine.data).unwrap()).unwrap();
+        assert_eq!(said(&machine), Vec::<String>::new());
+        app.db()
+            .write(|tx| {
+                tx.execute_batch(
+                    "INSERT INTO person (name, handle, owner) VALUES ('Kim', 'kim', 1);
+                     INSERT INTO change (person, agent, at) VALUES (1, 'x', '2026-12-01T00:00:00Z');
+                     INSERT INTO line (subject, label, text, person, agent, at, change)
+                     VALUES ('Acme', 'fee', '1', 1, 'x', '2026-12-01T00:00:00Z', 1);",
+                )
+            })
+            .unwrap();
+        let said = said(&machine).join("\n");
+        assert!(said.contains("holds 1 line,"), "{said}");
+        assert!(
+            said.contains("memory.db") && said.contains("export memory.zip"),
+            "{said}"
+        );
+        assert!(said.contains("https://memory.example.com/import"), "{said}");
     }
 }
