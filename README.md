@@ -56,7 +56,7 @@ If all your agents run on one machine and read files, a folder may be enough. In
 | Cursor, Cline | the server in their MCP file | the agent looks it up |
 | Gemini CLI, Antigravity, OpenCode, GitHub Copilot, Devin, Zed | the server, two marked lines in their rules file | the agent looks it up |
 
-The tools save, look up and forget. A forgotten line can be restored for 30 days. Agents are told to use this memory instead of their own. A settings file that setup edits is first copied, ending `.before-openmemory`. Added an agent later? Run `~/.local/bin/openmemory setup`.
+The tools save, look up and forget. A forgotten line can be restored for 30 days. Agents are told to use this memory instead of their own. A settings file that setup edits is first copied, ending `.before-openmemory`, and `remove` puts it back. OpenCode without rules of its own reads Claude Code's and then gets no lines. Added an agent later? Run `~/.local/bin/openmemory setup`.
 
 ## Other machines, chat apps, other people
 

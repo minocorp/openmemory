@@ -33,12 +33,9 @@ pub(super) fn remove(path: &Path) -> anyhow::Result<()> {
         return Ok(());
     };
     let mut new = format!("{}\n{after}", before.trim_end());
-    if new.trim().is_empty() {
-        return files::remove(path);
-    }
     new.truncate(new.trim_end().len());
     new.push('\n');
-    files::rewrite(path, Some(&old), &new, Holds::Settings)
+    files::take_out(path, (!new.trim().is_empty()).then_some(&*new))
 }
 
 fn cut(text: &str) -> anyhow::Result<Option<(&str, &str)>> {

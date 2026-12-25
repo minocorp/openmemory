@@ -59,16 +59,14 @@ pub(super) fn remove(path: &Path, section: &str, name: &str) -> anyhow::Result<(
     {
         section.remove();
     }
-    save(path, &old, &root, &object)
+    save(path, &root, &object)
 }
 
-// A file in which nothing is left was only there for us.
-fn save(path: &Path, old: &str, root: &CstRootNode, object: &CstObject) -> anyhow::Result<()> {
+fn save(path: &Path, root: &CstRootNode, object: &CstObject) -> anyhow::Result<()> {
     let new = root.to_string();
-    if object.properties().is_empty() && new.trim().trim_matches(['{', '}']).trim().is_empty() {
-        return files::remove(path);
-    }
-    files::rewrite(path, Some(old), &new, Holds::Settings)
+    let empty =
+        object.properties().is_empty() && new.trim().trim_matches(['{', '}']).trim().is_empty();
+    files::take_out(path, (!empty).then_some(&*new))
 }
 
 // Puts `group` into the list of one event, in the place of an older one of ours.
@@ -122,7 +120,7 @@ pub(super) fn remove_hook(path: &Path, event: &str) -> anyhow::Result<()> {
     {
         hooks.remove();
     }
-    save(path, &old, &root, &object)
+    save(path, &root, &object)
 }
 
 fn is_ours(group: &CstNode) -> bool {

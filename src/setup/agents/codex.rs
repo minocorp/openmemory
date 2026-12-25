@@ -72,7 +72,7 @@ fn set_server(path: &Path, endpoint: &Endpoint<'_>, headers: &Path) -> anyhow::R
 }
 
 fn remove_server(path: &Path) -> anyhow::Result<()> {
-    let (Some(old), mut document) = read(path)? else {
+    let (Some(_), mut document) = read(path)? else {
         return Ok(());
     };
     let Some(servers) = document
@@ -87,10 +87,8 @@ fn remove_server(path: &Path) -> anyhow::Result<()> {
     if servers.is_empty() {
         document.remove("mcp_servers");
     }
-    if document.to_string().trim().is_empty() {
-        return files::remove(path);
-    }
-    files::rewrite(path, Some(&old), &document.to_string(), Holds::Settings)
+    let left = document.to_string();
+    files::take_out(path, (!left.trim().is_empty()).then_some(&*left))
 }
 
 #[cfg(test)]

@@ -43,6 +43,29 @@ pub(super) fn rewrite(
     write(path, new, holds)
 }
 
+// `left` is what stays when all of ours is taken out, or nothing. Unless somebody changed the file
+// since, it becomes what it was, to the byte; one that was only there for us goes.
+pub(super) fn take_out(path: &Path, left: Option<&str>) -> anyhow::Result<()> {
+    let backup = beside(path, BACKUP);
+    let Some(first) = read(&backup)? else {
+        return match left {
+            Some(left) => write(path, left, Holds::Settings),
+            None => remove(&fs::canonicalize(path).unwrap_or_else(|_| path.to_owned())),
+        };
+    };
+    let bare = |text: &str| -> String { text.split_whitespace().collect() };
+    let same = left.is_none_or(|left| bare(left) == bare(&first));
+    write(
+        path,
+        if same { &first } else { left.unwrap_or(&first) },
+        Holds::Settings,
+    )?;
+    let mode = fs::metadata(&backup).map(|found| found.permissions());
+    mode.and_then(|mode| fs::set_permissions(path, mode))
+        .with_context(|| format!("write {}", path.display()))?;
+    remove(&backup)
+}
+
 fn ours(text: &str) -> bool {
     text.contains("openmemory") || text.contains("Memory cannot be reached")
 }
@@ -121,6 +144,26 @@ mod tests {
         );
         assert_eq!(read(&path).unwrap().as_deref(), Some("openmemory again"));
         assert_eq!(mode(&path), 0o600);
+    }
+
+    #[test]
+    fn what_was_there_before_comes_back_to_the_byte() {
+        let folder = tempfile::tempdir().unwrap();
+        let (real, link) = (folder.path().join("real"), folder.path().join("link"));
+        fs::write(&real, "a\r\nb").unwrap();
+        fs::set_permissions(&real, fs::Permissions::from_mode(0o644)).unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        for left in [Some("a\nb\n"), None] {
+            rewrite(&link, Some("a\r\nb"), "a\nb\nopenmemory", Holds::Secret).unwrap();
+            take_out(&link, left).unwrap();
+            assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+            assert_eq!(fs::read_to_string(&real).unwrap(), "a\r\nb");
+            assert_eq!(mode(&real), 0o644);
+            assert!(!beside(&link, BACKUP).exists());
+        }
+        rewrite(&link, Some("a\r\nb"), "a\nb\nopenmemory", Holds::Secret).unwrap();
+        take_out(&link, Some("a\nb\nc")).unwrap();
+        assert_eq!(fs::read_to_string(&real).unwrap(), "a\nb\nc");
     }
 
     #[test]
