@@ -39,7 +39,9 @@ pub(super) struct Finish<T> {
 // Only a path on this server, never an address elsewhere.
 fn onward(next: Option<&str>) -> &str {
     next.filter(|next| {
-        next.starts_with('/') && !next.starts_with("//") && !next.contains(['\\', '\r', '\n'])
+        next.starts_with('/')
+            && !next.starts_with("//")
+            && !next.chars().any(|c| c == '\\' || c.is_control())
     })
     .unwrap_or("/")
 }

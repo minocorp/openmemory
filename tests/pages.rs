@@ -264,3 +264,17 @@ async fn a_line_and_a_file_are_added_and_the_file_opens() -> Outcome {
     assert!(secret.says("Not saved: this looks like a password."));
     Ok(())
 }
+
+#[tokio::test]
+async fn sign_in_leads_nowhere_but_here() -> Outcome {
+    let memory = Memory::new()?;
+    for next in [
+        "/%09/evil.example/x",
+        "/%0b/evil.example",
+        "/%5cevil.example",
+    ] {
+        let page = memory.mino.get(&format!("/sign-in?next={next}")).await?;
+        assert_eq!(page.location, "/", "{next}");
+    }
+    Ok(())
+}
