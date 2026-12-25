@@ -111,6 +111,7 @@ section{margin-top:14px}
 .brief summary{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"label said" "text text";gap:1px 12px;padding:6px 0}.text{-webkit-line-clamp:4;font-size:16px;line-height:1.4}
 .brief>p,.brief>div,.brief>a{margin-left:0}
 .row{padding:6px 0;line-height:1.4}.row>div:first-child{flex-basis:100%}
+.note{flex-wrap:wrap}
 .choice{flex-wrap:wrap;gap:4px}.choice>:first-child{flex:1 0 100%}
 .first{margin-top:0}.first h1{font-size:29px}
 }
