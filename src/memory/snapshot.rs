@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use rusqlite::{Connection, Row};
 
-use crate::memory::line::{Change, ChangeId, Line, LineId, PersonId, Said, State};
+use crate::memory::line::{Change, ChangeId, Fixed, Line, LineId, PersonId, State};
 
 #[derive(Debug, Default)]
 pub(crate) struct Snapshot {
@@ -172,12 +172,12 @@ fn lines(
     let mut rows = query.query([])?;
     while let Some(row) = rows.next()? {
         let subject = row.get_ref(1)?.as_str()?;
-        let said = match earlier.line(row.get(0)?) {
-            Some(known) if known.subject == subject => Arc::clone(&known.said),
-            _ => Arc::new(said(row, names)?),
+        let fixed = match earlier.line(row.get(0)?) {
+            Some(known) if known.subject == subject => Arc::clone(&known.fixed),
+            _ => Arc::new(fixed(row, names)?),
         };
         lines.push(Line {
-            said,
+            fixed,
             forgotten_by: row.get(11)?,
             state: State::Now,
             ended: Vec::new(),
@@ -187,8 +187,8 @@ fn lines(
     Ok(lines)
 }
 
-fn said(row: &Row<'_>, names: &mut AgentNames) -> rusqlite::Result<Said> {
-    Ok(Said {
+fn fixed(row: &Row<'_>, names: &mut AgentNames) -> rusqlite::Result<Fixed> {
+    Ok(Fixed {
         id: row.get(0)?,
         subject: row.get(1)?,
         label: row.get(2)?,
