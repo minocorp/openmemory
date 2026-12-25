@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use rmcp::model::JsonObject;
 
-use crate::memory::{Memory, Viewer};
+use crate::memory::{Memory, View, Viewer};
 
 pub(crate) use hook::HookEvent;
 use hook::Sessions;
@@ -42,11 +42,14 @@ impl Agents {
 
     pub(crate) fn hook(&self, caller: &Caller, event: &HookEvent) -> rusqlite::Result<String> {
         let view = self.memory.view(&caller.viewer)?;
-        let speaker = Speaker {
+        hook::answer(&self.speaker(&view), &self.sessions, event)
+    }
+
+    fn speaker<'a>(&'a self, view: &'a View) -> Speaker<'a> {
+        Speaker {
             memory: &self.memory,
-            view: &view,
-        };
-        hook::answer(&speaker, &self.sessions, event)
+            view,
+        }
     }
 
     fn call(
@@ -55,23 +58,18 @@ impl Agents {
         tool: &str,
         arguments: &JsonObject,
     ) -> rusqlite::Result<Option<String>> {
-        let write = |work: &dyn Fn(&mut crate::memory::Writing<'_>) -> rusqlite::Result<String>| {
-            self.memory
-                .write(&caller.viewer, &caller.agent, |writing| work(writing))
-        };
+        let Caller { viewer, agent } = caller;
         let answer = match tool {
-            words::REMEMBER => write(&|writing| saving::remember(writing, arguments.get("lines")))?,
-            words::FORGET => {
-                write(&|writing| saving::forget(writing, &item::line_ids(arguments.get("ids"))))?
-            }
+            words::REMEMBER => self.memory.write(viewer, agent, |writing| {
+                saving::remember(writing, arguments.get("lines"))
+            })?,
+            words::FORGET => self.memory.write(viewer, agent, |writing| {
+                saving::forget(writing, &item::line_ids(arguments.get("ids")))
+            })?,
             words::RECALL => {
-                let view = self.memory.view(&caller.viewer)?;
-                let speaker = Speaker {
-                    memory: &self.memory,
-                    view: &view,
-                };
+                let view = self.memory.view(viewer)?;
                 let query = arguments.get("query").and_then(|query| query.as_str());
-                recall::recall(&speaker, query.unwrap_or_default())?
+                recall::recall(&self.speaker(&view), query.unwrap_or_default())?
             }
             _ => return Ok(None),
         };
