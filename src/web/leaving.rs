@@ -82,17 +82,14 @@ pub(super) async fn everything(
     screen(app, visitor, |screen| {
         let (app, view) = (screen.app.clone(), screen.view);
         let name = format!("memory-{}.zip", today());
-        Ok((app, view, name))
-    })
-    .await
-    .map(|(app, view, name)| {
-        download(&name, "application/zip", move |out| {
+        Ok(download(&name, "application/zip", move |out| {
             let mut zip = ZipWriter::new_stream(out);
             write_zip(app.memory(), &view, &mut zip).map_err(|error| error.to_string())?;
             zip.finish().map_err(|error| error.to_string())?;
             Ok(())
-        })
+        }))
     })
+    .await
 }
 
 #[derive(Debug, Deserialize)]

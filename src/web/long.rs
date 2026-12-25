@@ -37,10 +37,10 @@ pub(super) fn fold(count: usize, what: &str, open: bool, rows: &Html) -> Html {
 }
 
 pub(super) struct Paged {
-    pub(super) page: usize,
-    pub(super) pages: usize,
-    pub(super) start: usize,
-    pub(super) end: usize,
+    page: usize,
+    pages: usize,
+    start: usize,
+    end: usize,
 }
 
 impl Paged {

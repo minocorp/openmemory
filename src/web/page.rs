@@ -3,7 +3,7 @@ use maud::{DOCTYPE, Html, html};
 use crate::web::assets;
 
 // The content security policy allows this sheet by its hash.
-pub(crate) const STYLE: &str = concat!(include_str!("style.css"), include_str!("access.css"));
+pub(crate) const STYLE: &str = include_str!("style.css");
 
 #[derive(Debug, Default)]
 pub(crate) struct Frame<'a> {
