@@ -107,7 +107,7 @@ impl<'a> Rest<'a> {
         }
     }
 
-    // How you want things done, what is unfinished, then everything by subject.
+    // What is about you, what is unfinished, then everything by subject.
     fn sections(&self, rules: usize, row: impl Fn(&Line, Place) -> Markup) -> Markup {
         let all = |more: usize| html! { p { a href="/all" { "Everything (" (more) " more)" } } };
         let listed = |heading: Markup, lines: &[&Line], place: Place| {
@@ -144,7 +144,7 @@ impl<'a> Rest<'a> {
             html! { p { a href="/all" { "Everything (" (plural(more, "more subject")) ")" } } }
         };
         html! {
-            (listed(own_heading("How you want things done", ME), &own, Place::Subject))
+            (listed(own_heading("About you", ME), &own, Place::Subject))
             (listed(own_heading("How the team works", TEAM), &shared, Place::Subject))
             (listed(html! { b { "Unfinished" } }, &self.work, Place::Unfinished))
             (some_then_more(&groups, SUBJECTS.0, SUBJECTS.1, known, subjects))

@@ -362,3 +362,13 @@ async fn an_old_value_is_shown_whole() -> Outcome {
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn what_is_about_you_is_called_so() -> Outcome {
+    let memory = Memory::new()?;
+    memory.mino.told("me", "birthday", "14 March").await?;
+    let home = memory.mino.get("/").await?;
+    assert!(home.says(">About you</a>"), "{}", home.body());
+    assert!(!home.says("How you want things done"));
+    Ok(())
+}
