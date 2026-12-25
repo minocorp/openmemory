@@ -235,12 +235,8 @@ async fn facts_move_to_another_memory_as_facts() -> Outcome {
     let server = Memory::new()?;
     let ada = server.another("ada")?;
     server.mino.told("birch", "Port", "6543").await?;
-    let bring = || {
-        server
-            .mino
-            .upload("/import", &[Part::File("zip", "memory.zip", &zip)])
-    };
-    let page = bring().await?;
+    let export = [Part::File("zip", "memory.zip", &zip)];
+    let page = server.mino.upload("/import", &export).await?;
     assert!(page.says("2 facts brought in"), "{}", page.body());
     assert!(page.says("1 already here."));
     let told = server.mino.call("recall", json!({"query": "Acme"})).await?;
@@ -258,7 +254,8 @@ async fn facts_move_to_another_memory_as_facts() -> Outcome {
     );
     assert!(server.mino.get("/s?name=me").await?.says("Short answers"));
     assert!(!ada.get("/?q=answers").await?.says("Short"));
-    assert!(bring().await?.says("0 files brought in"));
+    let again = server.mino.upload("/import", &export).await?;
+    assert!(again.says("0 files brought in"));
     Ok(())
 }
 
