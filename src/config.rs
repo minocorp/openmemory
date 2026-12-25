@@ -135,6 +135,10 @@ impl PublicUrl {
         &self.host
     }
 
+    pub(crate) fn port(&self) -> Option<u16> {
+        Url::parse(&self.origin).ok()?.port_or_known_default()
+    }
+
     pub(crate) fn is_https(&self) -> bool {
         self.origin.starts_with("https:")
     }

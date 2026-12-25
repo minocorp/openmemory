@@ -12,6 +12,7 @@ use crate::access::links::{self, Purpose};
 use crate::access::people;
 use crate::access::secret::Secret;
 use crate::app::App;
+use crate::config::PublicUrl;
 use crate::copies::remove_file;
 
 const PAGE: &str = "openmemory-sign-in.html";
@@ -52,7 +53,33 @@ pub async fn open_page(app: &App) -> anyhow::Result<()> {
         }
     }
     writeln!(io::stdout(), "Open this link in your browser:\n{link}")?;
+    let text = |name: &str| std::env::var(name).ok();
+    if let Some(command) = tunnel(
+        &app.config().public_url,
+        text("SSH_CONNECTION").as_deref(),
+        text("USER").as_deref(),
+    ) {
+        writeln!(
+            io::stdout(),
+            "You are here over SSH: to open it on your own computer, run this there first:\n{command}"
+        )?;
+    }
     Ok(())
+}
+
+// A memory that only this machine reaches is brought to another one through SSH.
+// `connection` is "their address, their port, this address, this port".
+fn tunnel(url: &PublicUrl, connection: Option<&str>, user: Option<&str>) -> Option<String> {
+    let mut parts = connection?.split_whitespace().skip(2);
+    let (host, ssh) = (parts.next()?, parts.next()?);
+    let port = url.port().filter(|_| url.is_local())?;
+    let at = user.map_or_else(|| host.to_owned(), |user| format!("{user}@{host}"));
+    let option = if ssh == "22" {
+        String::new()
+    } else {
+        format!("-p {ssh} ")
+    };
+    Some(format!("ssh {option}-L {port}:127.0.0.1:{port} {at}"))
 }
 
 fn opener() -> Option<&'static str> {
@@ -114,6 +141,23 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
 
     use super::*;
+
+    #[test]
+    fn over_ssh_the_way_to_the_link_is_told() {
+        let local = PublicUrl::parse("http://localhost:6367").unwrap();
+        let over = Some("198.51.100.7 51515 203.0.113.9 22");
+        assert_eq!(
+            tunnel(&local, over, Some("kim")).unwrap(),
+            "ssh -L 6367:127.0.0.1:6367 kim@203.0.113.9"
+        );
+        assert_eq!(
+            tunnel(&local, Some("a 1 10.0.0.2 2222"), None).unwrap(),
+            "ssh -p 2222 -L 6367:127.0.0.1:6367 10.0.0.2"
+        );
+        assert_eq!(tunnel(&local, None, Some("kim")), None);
+        let public = PublicUrl::parse("https://memory.example.com").unwrap();
+        assert_eq!(tunnel(&public, over, Some("kim")), None);
+    }
 
     #[tokio::test]
     async fn the_browser_gets_a_private_file_that_goes_after_use() {
