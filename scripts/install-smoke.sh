@@ -58,7 +58,7 @@ case $said in *"/hooks"*) fail "asks to trust hooks that did not change" ;; esac
 
 ~/.local/bin/openmemory remove
 if healthy; then fail "the service still answers"; fi
-if grep -q openmemory ~/.codex/config.toml ~/.codex/hooks.json ~/.cursor/mcp.json; then fail "an agent still names openmemory"; fi
+if grep -qs openmemory ~/.codex/config.toml ~/.codex/hooks.json ~/.cursor/mcp.json; then fail "an agent still names openmemory"; fi
 grep -q '# mine' ~/.codex/config.toml || fail "somebody's own settings are gone"
 [ -s ~/.openmemory/memory.db ] || fail "the memory is gone"
 echo "install-smoke: passed"
