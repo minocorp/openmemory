@@ -13,14 +13,14 @@ use crate::copies::{day_of, days_here, files, in_short};
 use crate::db;
 
 #[derive(Debug)]
-struct Candidate {
-    from: From,
+struct Candidate<'a> {
+    from: From<'a>,
     as_of: String,
 }
 
 #[derive(Debug)]
-enum From {
-    Place(String),
+enum From<'a> {
+    Place(&'a Place, String),
     Folder(PathBuf),
 }
 
@@ -43,13 +43,12 @@ pub async fn restore(config: &Config, day: Option<Date>) -> anyhow::Result<Strin
     };
     let fetched = config.data.join("restoring.db");
     let mut damaged = Vec::new();
-    for candidate in candidates(&config.data, kept, day) {
-        let source = match (&candidate.from, &place) {
-            (From::Place(_), Some(place)) => place.name.clone(),
-            (From::Place(name), None) => name.clone(),
-            (From::Folder(path), _) => path.display().to_string(),
+    for candidate in candidates(&config.data, place.as_ref(), kept, day) {
+        let source = match &candidate.from {
+            From::Place(place, _) => place.name.clone(),
+            From::Folder(path) => path.display().to_string(),
         };
-        match bring(&candidate.from, place.as_ref(), &fetched).await {
+        match bring(&candidate.from, &fetched).await {
             Ok(lines) => {
                 let identity = make_ours(&fetched, &database)?;
                 if let Some(place) = &place {
@@ -72,7 +71,7 @@ pub async fn restore(config: &Config, day: Option<Date>) -> anyhow::Result<Strin
             Err(error) => {
                 files::remove(&fetched)?;
                 damaged.push(match candidate.from {
-                    From::Place(name) => format!("{name} in {source} ({})", in_short(&error)),
+                    From::Place(_, name) => format!("{name} in {source} ({})", in_short(&error)),
                     From::Folder(_) => format!("{source} ({})", in_short(&error)),
                 });
             }
@@ -111,10 +110,16 @@ fn refuse_over_lines(database: &Path) -> anyhow::Result<()> {
 }
 
 // The second place before the folder, and in each the newest first.
-fn candidates(data: &Path, mut kept: Vec<Kept>, day: Option<Date>) -> Vec<Candidate> {
+fn candidates<'a>(
+    data: &Path,
+    place: Option<&'a Place>,
+    mut kept: Vec<Kept>,
+    day: Option<Date>,
+) -> Vec<Candidate<'a>> {
     kept.sort_by(|a, b| (b.name == LATEST, &b.name).cmp(&(a.name == LATEST, &a.name)));
     let dated = |of: Date| format!("on {},", of.strftime("%-d %B %Y"));
     let there = kept.into_iter().filter_map(|kept| {
+        let place = place?;
         let of = day_of(&kept.name, DAY);
         let as_of = match (of, day) {
             (None, None) if kept.name == LATEST => {
@@ -124,7 +129,7 @@ fn candidates(data: &Path, mut kept: Vec<Kept>, day: Option<Date>) -> Vec<Candid
             _ => return None,
         };
         Some(Candidate {
-            from: From::Place(kept.name),
+            from: From::Place(place, kept.name),
             as_of,
         })
     });
@@ -138,11 +143,10 @@ fn candidates(data: &Path, mut kept: Vec<Kept>, day: Option<Date>) -> Vec<Candid
     there.chain(here).collect()
 }
 
-async fn bring(from: &From, place: Option<&Place>, to: &Path) -> anyhow::Result<i64> {
+async fn bring(from: &From<'_>, to: &Path) -> anyhow::Result<i64> {
     match from {
-        From::Place(name) => {
+        From::Place(place, name) => {
             let packed = to.with_extension("gz");
-            let place = place.context("no second place")?;
             let unpacked = match place.fetch(name, &packed).await {
                 Ok(()) => files::unpack(&packed, to),
                 Err(error) => Err(error),
