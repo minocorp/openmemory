@@ -4,12 +4,12 @@ use std::collections::HashSet;
 use maud::{Html as Markup, html};
 
 use crate::memory::{ENDED, Line, LineId, ME, TEAM};
-use crate::told::{capitalized, date, title, value};
+use crate::told::{capitalized, date, plural, title, value};
 use crate::web::Screen;
 use crate::web::home::{by_subject, group, name, undo_of};
 use crate::web::long::some_then_more;
 use crate::web::news::News;
-use crate::web::pieces::{brief, fact, label_of, link, plural, said, undo_button};
+use crate::web::pieces::{brief, fact, label_of, link, said, undo_button};
 
 const RULES: (usize, usize) = (5, 25);
 // Fewer on a first visit, so that the subjects are not far down.

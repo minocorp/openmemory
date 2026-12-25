@@ -124,6 +124,14 @@ pub(crate) struct NewLine<'a> {
     pub(crate) why: Option<&'a str>,
     pub(crate) unfinished: bool,
     pub(crate) file: Option<Attached<'a>>,
+    // For a line that comes from another memory; otherwise it is told here and now.
+    pub(crate) told: Option<Told>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Told {
+    pub(crate) agent: String,
+    pub(crate) at: Moment,
 }
 
 #[derive(Debug, Clone, Copy)]

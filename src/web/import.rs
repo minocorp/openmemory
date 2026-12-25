@@ -6,11 +6,12 @@ use maud::html;
 use crate::access::browsers::Visitor;
 use crate::access::people;
 use crate::app::App;
-use crate::bring::{BringError, Brought, Reason, Spool, TOO_MUCH, bring, zipped};
+use crate::bring::{BringError, Brought, Facts, Reason, Spool, TOO_MUCH, bring, zipped};
 use crate::failure::Failure;
 use crate::told::capitalized;
+use crate::told::plural;
 use crate::web::page::{Frame, page};
-use crate::web::pieces::{plural, undo_button};
+use crate::web::pieces::undo_button;
 use crate::web::screen;
 use crate::web::upload::{BROKEN, on_disk};
 
@@ -49,7 +50,7 @@ async fn ask(State(app): State<App>, visitor: Visitor) -> Result<Html<String>, F
     Ok(framed(html! {
         div.first {
             h1 { "Bring your notes" }
-            p { "Only Markdown and text files (.md, .markdown, .txt) are taken; anything else stays behind. Each arrives as it is, under its own path. What you say later outranks them." }
+            p { "Only Markdown and text files (.md, .markdown, .txt) are taken; anything else stays behind. Each arrives as it is, under its own path. What you say later outranks them. The zip that “Download everything” made in another openmemory brings its facts as facts." }
             @if !others.is_empty() { p { (others.join(" and ")) " will see them too." } }
             div.step {
                 label.pick { "Choose a folder" input id="folder" type="file" webkitdirectory multiple; }
@@ -111,11 +112,14 @@ async fn receive(
     screen(app, visitor, move |screen| {
         let memory = screen.app.memory();
         let brought = match upload {
-            Upload::Folder(files) => bring(memory, &screen.viewer, files.entries()),
+            Upload::Folder(files) => {
+                bring(memory, &screen.viewer, &Facts::default(), files.entries())
+            }
             Upload::Zip(file) => {
                 let mut archive = zip::ZipArchive::new(file)
                     .map_err(|_| Failure::Refused("this is not a zip file that can be read"))?;
-                bring(memory, &screen.viewer, zipped(&mut archive))
+                let facts = Facts::within(&mut archive);
+                bring(memory, &screen.viewer, &facts, zipped(&mut archive))
             }
         };
         let brought = brought.map_err(|error| match error {
@@ -141,13 +145,13 @@ fn left_out(reason: Reason, paths: &[String]) -> maud::Html {
 }
 
 fn report(brought: &Brought) -> maud::Html {
-    let found = brought.stored + brought.unchanged;
+    let found = brought.facts + brought.files + brought.unchanged;
     let found = found + brought.left_out.values().map(Vec::len).sum::<usize>();
     html! {
         div.first {
             h1 {
                 @if found == 0 { "No Markdown or text files there" }
-                @else { (plural(brought.stored, "file")) " brought in" }
+                @else { (brought.counted()) " brought in" }
             }
             @if brought.unchanged > 0 { p { (brought.unchanged) " already here." } }
             @for (&reason, paths) in &brought.left_out { (left_out(reason, paths)) }

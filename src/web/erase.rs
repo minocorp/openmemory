@@ -8,10 +8,10 @@ use crate::app::App;
 use crate::copies;
 use crate::failure::Failure;
 use crate::memory::{LineId, View};
-use crate::told::title;
+use crate::told::{plural, title};
 use crate::web::actions::write;
 use crate::web::page::{Frame, page};
-use crate::web::pieces::{link, plural};
+use crate::web::pieces::link;
 use crate::web::screen;
 
 // One line with its history, or all of one's own lines on a subject.

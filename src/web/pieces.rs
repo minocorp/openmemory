@@ -26,11 +26,6 @@ pub(super) fn label_of(line: &Line) -> String {
     label
 }
 
-pub(crate) fn plural(count: usize, word: &str) -> String {
-    let s = if count == 1 { "" } else { "s" };
-    format!("{count} {word}{s}")
-}
-
 // The first characters of a text, and whether that left some out.
 pub(super) fn cut(text: &str, most: usize) -> (&str, bool) {
     match text.char_indices().nth(most) {

@@ -19,8 +19,6 @@ mod rest;
 mod search;
 mod upload;
 
-pub(crate) use pieces::plural;
-
 use axum::Router;
 use axum::extract::{Request, State};
 use axum::http::Method;

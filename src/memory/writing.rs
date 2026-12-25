@@ -98,6 +98,10 @@ impl<'tx> Writing<'tx> {
             }
             None => (None, None),
         };
+        let (agent, at) = match &new.told {
+            Some(told) => (&told.agent, told.at),
+            None => (&self.agent, Moment::now()),
+        };
         self.tx
             .prepare_cached(
                 "INSERT INTO line
@@ -111,8 +115,8 @@ impl<'tx> Writing<'tx> {
                 new.why.filter(|why| !why.is_empty()),
                 new.unfinished,
                 self.viewer.person,
-                self.agent,
-                Moment::now(),
+                agent,
+                at,
                 self.change()?,
                 filename.map(one_line),
                 size.map(ZeroBlob),

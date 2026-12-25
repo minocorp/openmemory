@@ -279,9 +279,12 @@ fn note_names(notes: &[&Line]) -> String {
         0 => String::new(),
         older => format!(", and {older} more"),
     };
+    let count = match notes.len() {
+        1 => "1 note from a file is".to_owned(),
+        count => format!("{count} notes from files are"),
+    };
     format!(
-        "\n\n{} notes from files are in this memory too. Before you answer a question about this user's work, or say you do not know, call recall with its words in Korean and English. The latest: {}{more}",
-        notes.len(),
+        "\n\n{count} in this memory too. Before you answer a question about this user's work, or say you do not know, call recall with its words in Korean and English. The latest: {}{more}",
         names.join(", ")
     )
 }

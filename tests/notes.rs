@@ -1,6 +1,7 @@
 mod common;
 
 use common::{Memory, Outcome, Part, unzipped, zip_of};
+use serde_json::json;
 use unicode_normalization::UnicodeNormalization;
 
 fn three_hundred() -> Vec<(String, String)> {
@@ -212,6 +213,52 @@ async fn the_command_brings_a_folder() -> Outcome {
             ("deep/er/a.md".to_owned(), "one".to_owned()),
         ]
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn facts_move_to_another_memory_as_facts() -> Outcome {
+    let laptop = Memory::new()?;
+    let mino = &laptop.mino;
+    let fee = mino.told("Acme", "fee", "450,000 KRW").await?;
+    laptop.database()?.execute(
+        "UPDATE line SET at = '2026-03-02T09:00:00Z' WHERE id = ?1",
+        [fee],
+    )?;
+    let contact = mino.told("Acme", "contact", "Dana").await?;
+    let ended = [("id", &*contact.to_string())];
+    mino.post("/end", &ended).await?;
+    mino.told("me", "tone", "Short answers").await?;
+    mino.told("Birch", "port", "6543").await?;
+    let zip = mino.get("/export").await?.bytes;
+
+    let server = Memory::new()?;
+    let ada = server.another("ada")?;
+    server.mino.told("birch", "Port", "6543").await?;
+    let bring = || {
+        server
+            .mino
+            .upload("/import", &[Part::File("zip", "memory.zip", &zip)])
+    };
+    let page = bring().await?;
+    assert!(page.says("2 facts brought in"), "{}", page.body());
+    assert!(page.says("1 already here."));
+    let told = server.mino.call("recall", json!({"query": "Acme"})).await?;
+    assert!(
+        told.contains("Acme · fee: 450,000 KRW") && told.contains("Mar 2026"),
+        "{told}"
+    );
+    assert!(!told.contains("Dana"), "{told}");
+    assert!(
+        server
+            .mino
+            .get("/s?name=Acme")
+            .await?
+            .says("You told Claude Code, 2 Mar")
+    );
+    assert!(server.mino.get("/s?name=me").await?.says("Short answers"));
+    assert!(!ada.get("/?q=answers").await?.says("Short"));
+    assert!(bring().await?.says("0 files brought in"));
     Ok(())
 }
 

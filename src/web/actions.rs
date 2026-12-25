@@ -100,6 +100,7 @@ pub(super) async fn fix(
                 why: Some(&why),
                 unfinished: old.unfinished,
                 file: old.filename.is_some().then_some(Attached::From(&old)),
+                told: None,
             };
             if form.changed.is_some() || text == old.text {
                 writing.add(&new, &[id])?;

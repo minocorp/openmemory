@@ -10,8 +10,9 @@ use zip::{DateTime, ZipWriter};
 
 use crate::access::people;
 use crate::app::App;
+use crate::bring::{FACTS, Fact, Facts};
 use crate::clock::Moment;
-use crate::memory::{Line, Memory, State, View};
+use crate::memory::{ENDED, Line, Memory, State, View};
 use crate::told::{capitalized, told, value};
 
 const NAME_BYTES: usize = 200;
@@ -136,9 +137,11 @@ pub(crate) fn write_zip<W: Write + Seek>(
     for line in view.lines().filter(|line| !line.is_note()) {
         subjects.entry(&line.subject).or_default().push(line);
     }
+    let mut facts = Facts::default();
     for (subject, lines) in &subjects {
         let newest = lines.iter().map(|line| line.at).max();
-        zip.start_file(names.free(&format!("{subject}.md")), dated(newest))?;
+        let name = names.free(&format!("{subject}.md"));
+        zip.start_file(&*name, dated(newest))?;
         zip.write_all(page(view, subject, lines).as_bytes())?;
         for line in lines {
             if let Some(filename) = &line.filename {
@@ -147,7 +150,21 @@ pub(crate) fn write_zip<W: Write + Seek>(
                 memory.copy_file(line.id, zip)?;
             }
         }
+        let holding = lines
+            .iter()
+            .filter(|line| line.is_now() && line.text != ENDED);
+        let (kept, alone): (Vec<&&Line>, Vec<&&Line>) =
+            holding.partition(|line| line.filename.is_some());
+        facts
+            .facts
+            .extend(alone.into_iter().map(|line| Fact::of(view, line)));
+        // A line with a file of its own is only on the page.
+        if kept.is_empty() {
+            facts.pages.insert(name);
+        }
     }
+    zip.start_file(FACTS, dated(Some(Moment::now())))?;
+    serde_json::to_writer(zip, &facts).map_err(io::Error::from)?;
     Ok(())
 }
 

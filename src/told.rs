@@ -8,6 +8,11 @@ pub(crate) fn capitalized(text: &str) -> String {
     })
 }
 
+pub(crate) fn plural(count: usize, word: &str) -> String {
+    let s = if count == 1 { "" } else { "s" };
+    format!("{count} {word}{s}")
+}
+
 pub(crate) fn title(subject: &str) -> &str {
     match subject {
         ME => "About you",

@@ -5,12 +5,12 @@ use maud::html;
 
 use crate::failure::Failure;
 use crate::memory::{ENDED, Line, State};
-use crate::told::title;
+use crate::told::{plural, title};
 use crate::web::Screen;
 use crate::web::home::by_subject;
 use crate::web::long::fold;
 use crate::web::page::{Frame, page};
-use crate::web::pieces::{Marks, Row, cut, link, plain, plural};
+use crate::web::pieces::{Marks, Row, cut, link, plain};
 
 const MOST: usize = 40;
 const MOST_OVER: usize = 10;

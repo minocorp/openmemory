@@ -101,7 +101,7 @@ fn leave_own_memory(
             memory.display()
         ));
         said.push(format!(
-            "To bring them along, run `{} export memory.zip` and give that file to {}; lines on \"me\" stay behind.",
+            "To bring them along, run `{} export memory.zip` and give that file to {}.",
             machine.typed(),
             address.join("/import")
         ));

@@ -10,8 +10,8 @@ use crate::access::people::{self, Person};
 use crate::app::App;
 use crate::failure::Failure;
 use crate::memory::ENDED;
+use crate::told::plural;
 use crate::web::page::{Frame, page};
-use crate::web::plural;
 
 pub(super) enum Shown {
     Command(String),

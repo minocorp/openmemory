@@ -1,3 +1,4 @@
+mod facts;
 mod sources;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -9,7 +10,9 @@ use anyhow::Context;
 use crate::access::people;
 use crate::app::App;
 use crate::memory::{ChangeId, IMPORT, LineId, Memory, NewLine, Viewer, one_line, secret_in};
+use crate::told::plural;
 
+pub(crate) use facts::{FACTS, Fact, Facts};
 pub(crate) use sources::{Spool, folder, zipped};
 
 pub(crate) const NOTE_BYTES: u64 = 5 * 1024 * 1024;
@@ -42,13 +45,23 @@ impl Reason {
 
 #[derive(Debug, Default)]
 pub(crate) struct Brought {
-    pub(crate) stored: usize,
+    pub(crate) facts: usize,
+    pub(crate) files: usize,
     pub(crate) unchanged: usize,
     pub(crate) left_out: BTreeMap<Reason, Vec<String>>,
     pub(crate) change: Option<ChangeId>,
 }
 
 impl Brought {
+    pub(crate) fn counted(&self) -> String {
+        let files = plural(self.files, "file");
+        match self.facts {
+            0 => files,
+            facts if self.files == 0 => plural(facts, "fact"),
+            facts => format!("{} and {files}", plural(facts, "fact")),
+        }
+    }
+
     fn leave(&mut self, path: String, reason: Reason) {
         self.left_out.entry(reason).or_default().push(path);
     }
@@ -87,10 +100,11 @@ fn label(path: &str) -> &str {
     name.rsplit_once('.').map_or(name, |(stem, _)| stem)
 }
 
-// One line per file, its text unchanged. The same file again changes nothing.
+// One line per file, its text unchanged. The same file or fact again changes nothing.
 pub(crate) fn bring(
     memory: &Memory,
     viewer: &Viewer,
+    facts: &Facts,
     notes: impl Iterator<Item = Entry>,
 ) -> Result<Brought, BringError> {
     memory.write(viewer, IMPORT, |writing| {
@@ -101,6 +115,7 @@ pub(crate) fn bring(
             .map(|line| (line.subject.as_str(), line.id))
             .collect();
         let mut out = Brought::default();
+        facts.bring(writing, &view, &mut out)?;
         let mut taken = HashSet::new();
         let (mut files, mut bytes) = (0, 0);
         for entry in notes {
@@ -113,7 +128,8 @@ pub(crate) fn bring(
                 return Err(BringError::TooMuch);
             }
             let path = clean(&path);
-            if !is_note_name(&path) || !taken.insert(path.clone()) || !view.may_write(&path) {
+            let known = facts.pages.contains(&path) || !taken.insert(path.clone());
+            if known || !is_note_name(&path) || !view.may_write(&path) {
                 continue;
             }
             // What "Download everything" writes for the lines on "me".
@@ -143,7 +159,7 @@ pub(crate) fn bring(
                 ..NewLine::default()
             };
             writing.bring(&note, old.map(|old| old.id))?;
-            out.stored += 1;
+            out.files += 1;
         }
         out.change = writing.made();
         Ok(out)
@@ -154,16 +170,18 @@ pub fn import(app: &App, path: &Path) -> anyhow::Result<()> {
     let viewer = people::owner_viewer(&app.db().read())?;
     let brought = if path.is_dir() {
         let notes = folder(path).with_context(|| format!("read {}", path.display()))?;
-        bring(app.memory(), &viewer, notes)?
+        bring(app.memory(), &viewer, &Facts::default(), notes)?
     } else {
         let file = std::fs::File::open(path).with_context(|| format!("open {}", path.display()))?;
         let mut archive = zip::ZipArchive::new(file)
             .with_context(|| format!("{} is not a folder or a zip file", path.display()))?;
-        bring(app.memory(), &viewer, zipped(&mut archive))?
+        let facts = Facts::within(&mut archive);
+        bring(app.memory(), &viewer, &facts, zipped(&mut archive))?
     };
     println!(
         "{} brought in, {} already here.",
-        brought.stored, brought.unchanged
+        brought.counted(),
+        brought.unchanged
     );
     for (reason, paths) in &brought.left_out {
         for path in paths {
@@ -181,7 +199,7 @@ mod tests {
     fn imported(app: &App, count: usize, size: usize) -> Result<Brought, BringError> {
         let owner = people::owner_viewer(&app.db().read()).unwrap();
         let entries = (0..count).map(move |_| Ok(("a.md".to_owned(), Some(vec![b'a'; size]))));
-        bring(app.memory(), &owner, entries)
+        bring(app.memory(), &owner, &Facts::default(), entries)
     }
 
     #[test]
@@ -193,6 +211,6 @@ mod tests {
             let refused = imported(&app, count, size);
             assert!(matches!(refused, Err(BringError::TooMuch)), "{count}");
         }
-        assert_eq!(imported(&app, 1, 1).unwrap().stored, 1);
+        assert_eq!(imported(&app, 1, 1).unwrap().files, 1);
     }
 }

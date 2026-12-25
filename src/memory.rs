@@ -19,13 +19,13 @@ use crate::db::Db;
 
 pub(crate) use line::{
     Attached, Change, ChangeId, ENDED, IMPORT, Line, LineId, ME, NewLine, PersonId, State, TEAM,
-    WEB,
+    Told, WEB,
 };
 pub(crate) use search::Hit;
 pub(crate) use secrets::secret_in;
 use snapshot::Snapshot;
 pub(crate) use view::{Event, View, Viewer};
-pub(crate) use words::{clipped, composed, folder_name, one_line, spelled};
+pub(crate) use words::{clipped, composed, folder_name, one_line, shortened, spelled};
 pub(crate) use writing::{NAME, Turn, Writing, erase_private};
 
 const FORGOTTEN_DAYS: i64 = 30;

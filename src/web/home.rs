@@ -9,12 +9,12 @@ use crate::clock::Moment;
 use crate::copies;
 use crate::failure::Failure;
 use crate::memory::{ChangeId, Line, Turn, WEB};
-use crate::told::{capitalized, date, title, told, value};
+use crate::told::{capitalized, date, plural, title, told, value};
 use crate::web::changed::changed;
 use crate::web::long::some_then_more;
 use crate::web::news::News;
 use crate::web::page::{Frame, page};
-use crate::web::pieces::{cut, fact, label_of, link, plural, turn_button, undo_button};
+use crate::web::pieces::{cut, fact, label_of, link, turn_button, undo_button};
 use crate::web::rest::Rest;
 use crate::web::{Screen, first, forgotten, screen, search};
 

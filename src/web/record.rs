@@ -9,11 +9,11 @@ use crate::access::browsers::Visitor;
 use crate::app::App;
 use crate::failure::Failure;
 use crate::memory::{ENDED, Line, LineId, ME};
-use crate::told::title;
+use crate::told::{plural, title};
 use crate::web::editor::{editor, erase_link, files, tools};
 use crate::web::long::{Paged, fold};
 use crate::web::page::{Frame, page};
-use crate::web::pieces::{Marks, Row, change_link, link, plural, reason};
+use crate::web::pieces::{Marks, Row, change_link, link, reason};
 use crate::web::{Screen, screen};
 
 const PER_PAGE: usize = 100;
