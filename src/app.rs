@@ -1,3 +1,7 @@
+use std::fs::{DirBuilder, OpenOptions, Permissions, set_permissions};
+use std::io;
+use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _};
+use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::Context;
@@ -24,12 +28,12 @@ struct Parts {
 
 impl App {
     pub fn open(config: Config) -> anyhow::Result<Self> {
-        std::fs::create_dir_all(&config.data)
+        let path = config.database();
+        keep_private(&config.data, &path)
             .with_context(|| format!("create {}", config.data.display()))?;
         if let Some(name) = config.setting("TZ") {
             clock::use_zone(&name);
         }
-        let path = config.database();
         let db = Arc::new(Db::open(&path).with_context(|| format!("open {}", path.display()))?);
         let watch = db::connect(&path).context("open the database again")?;
         let memory =
@@ -73,4 +77,17 @@ impl App {
             .await?
             .map_err(Into::into)
     }
+}
+
+// Also a folder and a database that were there before are closed to everybody else.
+fn keep_private(data: &Path, database: &Path) -> io::Result<()> {
+    DirBuilder::new().recursive(true).mode(0o700).create(data)?;
+    set_permissions(data, Permissions::from_mode(0o700))?;
+    // SQLite gives the files beside the database its mode.
+    OpenOptions::new()
+        .append(true)
+        .create(true)
+        .mode(0o600)
+        .open(database)?;
+    set_permissions(database, Permissions::from_mode(0o600))
 }

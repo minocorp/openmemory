@@ -1,6 +1,7 @@
 use std::fs::File;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output};
 use std::time::{Duration, Instant};
@@ -48,6 +49,12 @@ impl Machine {
         machine.start();
         machine.sign_in();
         machine
+    }
+
+    // As a folder is that was made before the program first ran.
+    pub(crate) fn folder_open_to_all(&self) {
+        let open = std::fs::Permissions::from_mode(0o755);
+        std::fs::set_permissions(self.folder.path(), open).unwrap();
     }
 
     fn command(&self) -> Command {

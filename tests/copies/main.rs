@@ -6,6 +6,7 @@
 mod s3;
 mod support;
 
+use std::os::unix::fs::PermissionsExt as _;
 use std::time::Duration;
 
 use s3::S3;
@@ -451,4 +452,38 @@ fn an_old_machine_that_wakes_up_does_not_send_over_the_restored_one() {
         texts_in(latest_in(&place).as_deref()),
         ["from the old machine", "from the new machine"]
     );
+}
+
+#[test]
+fn nobody_else_on_the_machine_can_read_the_memory_or_what_is_made_of_it() {
+    let (place, settings) = folder_place();
+    let mut machine = Machine::new(settings);
+    machine.folder_open_to_all();
+    machine.start();
+    machine.sign_in();
+    machine.save("38 EUR");
+    wait("the copy", || latest_in(&place).is_some());
+    let export = machine.path("export.zip");
+    let exported = machine.run(&["export", export.to_str().unwrap()]);
+    assert!(exported.status.success());
+    let mut folders = vec![
+        machine.folder.path().to_owned(),
+        place.path().join("copies"),
+    ];
+    while let Some(folder) = folders.pop() {
+        private(&folder);
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if !path.ends_with("log") {
+                private(&path);
+            }
+        }
+    }
+}
+
+fn private(path: &std::path::Path) {
+    let mode = std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode & 0o077, 0, "{mode:o} {}", path.display());
 }

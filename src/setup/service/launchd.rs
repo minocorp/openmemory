@@ -63,6 +63,7 @@ fn plist(machine: &Machine, program: &Path) -> String {
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>5</integer>
+  <key>Umask</key><integer>63</integer>
   <key>StandardOutPath</key><string>{data}/openmemory.log</string>
   <key>StandardErrorPath</key><string>{data}/openmemory.log</string>
 </dict>

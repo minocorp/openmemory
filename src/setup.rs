@@ -7,7 +7,6 @@ mod rules;
 mod service;
 
 use std::fmt::Write as _;
-use std::os::unix::fs::PermissionsExt as _;
 
 use anyhow::{Context, bail};
 
@@ -33,13 +32,6 @@ const THEN: &str = "Then ask another:  When do I send invoices?";
 
 pub async fn setup(config: Config) -> anyhow::Result<()> {
     let machine = Machine::here(config.data.clone())?;
-    std::fs::create_dir_all(&machine.data)
-        .and_then(|()| {
-            let private = std::fs::Permissions::from_mode(0o700);
-            std::fs::set_permissions(&machine.data, private)
-        })
-        .with_context(|| format!("create {}", machine.data.display()))?;
-
     let keeper = Keeper::here();
     keeper.stop(&machine)?;
     let kept_by_hand = keeper == Keeper::Nobody && service::answering_now(local(config.listen));

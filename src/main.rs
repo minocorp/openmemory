@@ -3,6 +3,8 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 use openmemory::{App, Config};
+use rustix::fs::Mode;
+use rustix::process::umask;
 use tracing_subscriber::EnvFilter;
 
 #[derive(Debug, Parser)]
@@ -46,6 +48,8 @@ enum Command {
 
 #[tokio::main(worker_threads = 2)]
 async fn main() -> anyhow::Result<()> {
+    // Whatever this program makes holds somebody's memory: only its owner gets to read it.
+    umask(Mode::RWXG | Mode::RWXO);
     let config = Config::load()?;
     match Cli::parse().command {
         Command::Restore { day } => {

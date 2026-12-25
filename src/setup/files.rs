@@ -56,7 +56,7 @@ pub(super) fn write(path: &Path, text: &str, holds: Holds) -> anyhow::Result<()>
     }
     let mode = match holds {
         Holds::Secret => 0o600,
-        Holds::Settings => fs::metadata(&path).map_or(0o644, |found| found.permissions().mode()),
+        Holds::Settings => fs::metadata(&path).map_or(0o600, |found| found.permissions().mode()),
     };
     let next = beside(&path, "openmemory-new");
     remove(&next)?;
