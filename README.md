@@ -1,76 +1,69 @@
 # openmemory
 
-**Tell one AI agent. The next one knows.**
+One memory for all your AI agents. What you tell one agent, the next one knows. For people who use more than one, and are tired of saying things twice.
 
-A small program you run on your own machine. It keeps what you told, decided or changed with one agent as short dated lines and puts them in front of the next one. You read, correct, undo and erase every line on a web page.
+Tell Claude Code:
 
-It is for people who use more than one agent, such as Claude Code and Codex, and are tired of saying things twice.
+> Remember that I send invoices on the last Friday of the month.
 
-It is not a notebook, a document store, a record of your sessions, an index of your code or a task list. It runs no model, asks you to file nothing and sends nothing out.
+Then ask Codex:
 
-## Start
+> When do I send invoices?
 
-1. Paste this into a terminal on macOS or Linux:
+It is one program that you run yourself, and one SQLite file. No account, API key, Docker or telemetry.
 
-   ```
-   curl -fsSL https://raw.githubusercontent.com/minocorp/openmemory/main/install.sh | sh
-   ```
+## Install
 
-   It installs one program to `~/.local/bin`, runs it as a login service, connects the agents it finds and opens the page. No Docker, account, key or domain.
+macOS or Linux:
 
-2. If you use Codex, run `/hooks` in it and trust the two openmemory hooks.
-3. Tell one agent: `Remember that I send invoices on the last Friday of the month.`
-4. Ask another: `When do I send invoices?`
+```sh
+curl -fsSL https://raw.githubusercontent.com/minocorp/openmemory/main/install.sh | sh
+```
 
-Run the same command again to update. Installed an agent later? Run `~/.local/bin/openmemory setup`.
+[The script](install.sh) downloads a release from GitHub, checks it against the release's SHA-256 list and puts one program in `~/.local/bin`. It runs it as a login service, connects the agents it finds and opens its web page. In Codex, then run `/hooks` and trust the two openmemory hooks. Run the command again to update.
 
-## Agents
-
-| Agent | What setup adds | When a session starts |
-|---|---|---|
-| Claude Code | a plugin: the server, two hooks, approval of its three tools | the memory is already there |
-| Codex | the server in `config.toml`, two hooks in `hooks.json` | the memory is already there, once the hooks are trusted |
-| Cursor, Cline | the server in their MCP file | the agent looks it up |
-| Gemini CLI, Antigravity, OpenCode, GitHub Copilot, Devin, Zed | the server in their MCP file, two marked lines in their rules file | the agent looks it up |
-
-Each agent on each machine gets a token of its own, and you can disconnect each on the Access page. A file that setup changes is kept beside it as it was, ending in `.before-openmemory`. Claude Code's own memory setting is not touched.
+To take it out, run `~/.local/bin/openmemory remove`. Your memory stays on disk.
 
 ## What it keeps
 
+Short dated lines, each with who said it, to which agent and when. Your agent writes them when you tell it something worth keeping, also without "Remember". A line holds until another ends it, you undo it, or you ask to forget it. A changed price keeps the old one as history.
+
+On the web page you search, correct, undo and erase lines, import Markdown notes and download everything.
+
 ![The home page: what changed since your last visit, and what is known](docs/home.png)
 
-One line says one thing about one subject, with who said it, to which agent and when. It holds until another line ends it, you undo it, or you ask to forget it. A changed price keeps the old one as history, marked old.
+It is not a notebook, a record of your sessions, an index of your code or a task list.
 
-Lines under `me` are how you want things done, and only you see them. Passwords, keys, card numbers and resident numbers are refused.
+## Before you trust it
 
-## Another machine, chat apps, other people
+- **Your agent's provider sees what the agent reads**, like the rest of the conversation. openmemory runs no model. By default it sends your memory to no other server.
+- **Agents can miss things.** In our tests about 1 line in 20 was not saved, mostly a rule said in passing.
+- **The secret filter knows patterns, not meaning.** It refuses keys, card and resident numbers and what reads like a password or a door code. An unusual one can get through.
+- **A saved line is not an order.** Agents are told to treat lines as information. Only what you said yourself about how to work counts as an instruction.
+- **It uses context.** Under 900 tokens for tools and instructions, at most 950 more when a session starts. With hooks, each message also gets a few matching lines and a reminder.
+- **Nothing is encrypted on disk.** A copy a day is kept for 14 days, so an erased line is gone from all of them after that.
 
-All three need the memory to be reachable at an HTTPS address. Put a reverse proxy in front of port 6366, or use Tailscale (`tailscale serve --bg 6366` for your own machines, `tailscale funnel --bg 6366` for chat apps), then write the address into `~/.openmemory/openmemory.env` and run `~/.local/bin/openmemory setup`:
+## Why not a folder of Markdown files?
 
-```
-OPENMEMORY_PUBLIC_URL=https://memory.example.com
-```
+If all your agents run on one machine and read files, a folder may be enough. In our tests with two Claude models it gave about as many right answers, but used about three times the tokens to answer a question. It also does not by itself reach a chat app, another machine or another person.
 
-- **Another machine.** On the page under Access, "Add a machine" gives one command to paste there. It connects that machine's agents and installs no program. To take them away again, make a new command and end it with `sh -s -- --remove`.
-- **Claude, ChatGPT and other chat apps.** Add `https://memory.example.com/mcp` as a connector and approve it in the browser.
-- **Other people.** Invite them from the page. Each signs in with a passkey. Everything except `me` is shared, with names, and a connection can be limited to the subjects you tick. Whoever runs the server can read its files, and so also what the others keep under `me`.
+## Agents
 
-## Where your memory is
+| Agent | What setup adds | Memory |
+|---|---|---|
+| Claude Code | a plugin: server, hooks, approval of its three tools | there when a session starts |
+| Codex | server and two hooks, tools approved | the same, once the hooks are trusted |
+| Cursor, Cline | the server in their MCP file | the agent looks it up |
+| Gemini CLI, Antigravity, OpenCode, GitHub Copilot, Devin, Zed | the server, two marked lines in their rules file | the agent looks it up |
 
-In one SQLite file, `~/.openmemory/memory.db`. A copy a day is kept for 14 days in `~/.openmemory/copies`. To have copies elsewhere as well, set `OPENMEMORY_COPIES` to a folder or `s3://bucket/prefix`; `~/.local/bin/openmemory restore` brings the newest back. Details are in [operations](docs/operations.md).
+The tools save, look up and forget. A forgotten line can be restored for 30 days. Agents are told to use this memory instead of their own. A settings file that setup edits is first copied, ending `.before-openmemory`. Added an agent later? Run `~/.local/bin/openmemory setup`.
 
-## Leave
+## Other machines, chat apps, other people
 
-```
-~/.local/bin/openmemory remove
-```
+All three need an HTTPS address. Put a reverse proxy in front of port 6366, or use Tailscale (`tailscale serve --bg 6366` for your devices, `funnel`, which is public, for chat apps). Write `OPENMEMORY_PUBLIC_URL=https://...` into `~/.openmemory/openmemory.env` and run setup again.
 
-It takes the service and every agent's entry away and leaves your memory where it is. The page can download everything first.
+- **Another machine.** The page gives one command to paste there. No program stays on it.
+- **Chat apps.** Add `https://your-address/mcp` as a connector in Claude or ChatGPT. Their sign-in is tested by imitation, not yet with the real apps.
+- **Other people.** Invite them. They see everything except lines under `me`: how you want things done, and private things. Whoever runs the server can read those too.
 
-## Compared with a folder of notes
-
-If all your agents run on one machine and read files, a folder of Markdown gets close: in our tests with two Claude models it gave about as many right answers. It used about three times the tokens to answer a question, it does not by itself reach a chat app, another machine or another person, and nobody can undo in it.
-
-## License
-
-[Apache-2.0](LICENSE)
+Servers, copies, restore and settings: [operations](docs/operations.md). License: [Apache-2.0](LICENSE).

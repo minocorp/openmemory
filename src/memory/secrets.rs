@@ -33,11 +33,10 @@ static ADDRESS: LazyLock<Option<Regex>> =
 static CARD: LazyLock<Option<Regex>> =
     LazyLock::new(|| regex(r"\b(?:\d{4}[- ]){3}\d{1,4}\b|\b[3-6]\d{14,15}\b"));
 static PASSWORD: LazyLock<Option<Regex>> = LazyLock::new(|| {
-    regex(r"(?i)(?:password|passwd|passcode|passphrase|\b(?:pw|pwd|pin)\b|비밀번호|비번|암호)")
+    regex(
+        r"(?i)(?:password|passwd|passcode|passphrase|\b(?:pw|pwd|pin)\b|(?:door|gate|alarm|entry|safe|recovery|backup) codes?\b|비밀번호|비번|암호)",
+    )
 });
-// These are often plain words, and people like to have them remembered.
-static WIRELESS: LazyLock<Option<Regex>> =
-    LazyLock::new(|| regex(r"(?i)(?:wi-?fi|wlan|router|와이파이|공유기)\s*$"));
 static WHOSE: LazyLock<Option<Regex>> =
     LazyLock::new(|| regex(r"(?i)^\s+(?:for|to|of)\s+[\w .'-]{1,30}?(?P<then>\s*(?:\bis\b|=|:))"));
 static STATED: LazyLock<Option<Regex>> =
@@ -46,6 +45,21 @@ static STATED: LazyLock<Option<Regex>> =
 static DOOR_CODE: LazyLock<Option<Regex>> =
     LazyLock::new(|| regex(r"^\s*\d{4,}[*#]?(?:$|[^\p{L}\d])"));
 static VALUE: LazyLock<Option<Regex>> = LazyLock::new(|| regex(r#"^\s*["'`]?(?P<word>[!-~]{4,})"#));
+
+const SAID_OF_PASSWORDS: [&str; 12] = [
+    "changeme",
+    "different",
+    "forgotten",
+    "identical",
+    "mandatory",
+    "necessary",
+    "optional",
+    "password",
+    "personal",
+    "plaintext",
+    "postgres",
+    "temporary",
+];
 
 pub(crate) fn secret_in(text: &str) -> Option<&'static str> {
     let shape = SHAPES
@@ -138,9 +152,8 @@ fn states_password(text: &str) -> bool {
     };
     password.find_iter(text).any(|name| {
         let mut rest = text.get(name.end()..).unwrap_or_default();
-        let mut owner = "";
         if let Some(then) = whose.captures(rest).and_then(|found| found.name("then")) {
-            (owner, rest) = rest.split_at(then.start());
+            rest = rest.get(then.start()..).unwrap_or_default();
         }
         let verb = stated.find(rest);
         // The name in "$DB_PASSWORD@host" says nothing about what follows it.
@@ -151,28 +164,25 @@ fn states_password(text: &str) -> bool {
         if !name.as_str().is_ascii() && DOOR_CODE.as_ref().is_some_and(|code| code.is_match(rest)) {
             return true;
         }
-        let before = text.get(..name.start()).unwrap_or_default();
-        let wireless = WIRELESS
-            .as_ref()
-            .is_some_and(|kind| kind.is_match(before) || kind.is_match(owner));
         value
             .captures(after)
             .and_then(|found| found.name("word"))
             .is_some_and(|word| {
                 looks_like_password(word.as_str(), verb.is_some())
-                    || (wireless && verb.is_some() && is_the_last_word(word.as_str(), after))
+                    || (verb.is_some() && is_all_that_is_said(word.as_str(), after))
             })
     })
 }
 
-// "The wifi password is bluemountain", but not "... is required".
-fn is_the_last_word(raw: &str, after: &str) -> bool {
+// "The bank password is Sunflower", but not "... is required" or "... is in the safe".
+fn is_all_that_is_said(raw: &str, after: &str) -> bool {
     let word = trimmed(raw);
     let rest = after.split_once(raw).map_or("", |(_, rest)| rest);
     word.len() >= 8
-        && !word.ends_with("ed")
         && word.chars().all(|c| c.is_ascii_alphabetic())
         && (word.len() < raw.len() || rest.trim().is_empty() || rest.starts_with('\n'))
+        && !word.ends_with("ed")
+        && !SAID_OF_PASSWORDS.contains(&word.to_lowercase().as_str())
 }
 
 fn trimmed(word: &str) -> &str {
@@ -231,6 +241,9 @@ mod tests {
             "API_KEY=0f8fad5bd9cb469fa16570867728950e",
             "The API key is 7c9e6679-7425-40de-944b-e07fc1f90ae7",
             "The wifi password is bluemountain",
+            "The bank password is Sunflower",
+            "Door code is 4821",
+            "GitHub recovery code a1b2c-d3e4f",
             "password for the Wi-Fi: bluemountain",
             "와이파이 비밀번호는 bluemountain.",
         ] {
@@ -251,6 +264,9 @@ mod tests {
             "450,000 KRW",
             "barcode 8801062628476",
             "The wifi password is required",
+            "The admin password is optional.",
+            "The local database password is postgres",
+            "The door code changes every month",
             "The wifi password is printed on the router",
             "password: string",
             "password: ${DB_PASSWORD}",
