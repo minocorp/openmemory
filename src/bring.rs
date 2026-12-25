@@ -158,7 +158,7 @@ pub(crate) fn bring(
                 text: &body,
                 ..NewLine::default()
             };
-            writing.bring(&note, old.map(|old| old.id))?;
+            writing.add_without_refresh(&note, old.map(|old| old.id))?;
             out.files += 1;
         }
         out.change = writing.made();

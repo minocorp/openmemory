@@ -100,7 +100,7 @@ impl Facts {
                 }),
                 ..NewLine::default()
             };
-            writing.bring(&line, None)?;
+            writing.add_without_refresh(&line, None)?;
             out.facts += 1;
         }
         Ok(())

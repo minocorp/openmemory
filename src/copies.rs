@@ -146,7 +146,7 @@ fn in_short(error: &anyhow::Error) -> String {
 }
 
 fn tidy(app: &App) -> rusqlite::Result<()> {
-    app.memory().empty_trash()?;
+    app.memory().delete_long_forgotten()?;
     app.db().write(|tx| access::remove_expired(tx))
 }
 

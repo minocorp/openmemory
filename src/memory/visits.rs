@@ -12,11 +12,11 @@ fn seen(db: &Connection, person: PersonId) -> rusqlite::Result<(Option<Moment>, 
         .unwrap_or_default())
 }
 
-pub(super) fn before(db: &Connection, person: PersonId) -> rusqlite::Result<Option<Moment>> {
+pub(super) fn last_visit(db: &Connection, person: PersonId) -> rusqlite::Result<Option<Moment>> {
     Ok(seen(db, person)?.1)
 }
 
-pub(super) fn arrive(db: &Connection, person: PersonId) -> rusqlite::Result<Option<Moment>> {
+pub(super) fn visit(db: &Connection, person: PersonId) -> rusqlite::Result<Option<Moment>> {
     let now = Moment::now();
     let (at, before) = seen(db, person)?;
     let before = match at {
