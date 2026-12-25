@@ -3,12 +3,13 @@ use maud::{Html, html};
 use regex::{Regex, RegexBuilder};
 use url::form_urlencoded::byte_serialize;
 
-use crate::memory::{ChangeId, IMPORT, Line, State, Turn, View, WEB};
+use crate::memory::{ChangeId, ENDED, IMPORT, Line, State, Turn, View, WEB};
 use crate::told::{capitalized, date, title, told, value};
 
 const LONG_TEXT: usize = 2000;
 pub(super) const LONG_BRIEF: usize = 600;
 const WAS: usize = 200;
+const PROSE: usize = 120;
 
 pub(super) fn encoded(text: &str) -> String {
     byte_serialize(text.as_bytes()).collect()
@@ -156,6 +157,7 @@ pub(super) struct Row<'a> {
     pub(super) marks: &'a Marks,
     pub(super) under: Html,
     pub(super) source: String,
+    pub(super) history: Html,
     pub(super) actions: Html,
 }
 
@@ -173,6 +175,7 @@ impl<'a> Row<'a> {
             marks,
             under: Html::default(),
             source,
+            history: Html::default(),
             actions: change_link(line, None),
         }
     }
@@ -180,8 +183,11 @@ impl<'a> Row<'a> {
     pub(super) fn show(self) -> Html {
         let line = self.line;
         let (start, long) = cut(self.text, LONG_TEXT);
+        let dim = line.is_past() || line.text == ENDED;
+        // A value of a few words is read at a glance; a paragraph is set as text.
+        let prose = self.text.chars().nth(PROSE).is_some();
         html! {
-            div.item.past[line.is_past()] id={ "l" (line.id) } {
+            div.item.past[dim].prose[prose] id={ "l" (line.id) } {
                 dt { (self.marks.show(&self.lead)) }
                 dd.what {
                     p.value { (self.marks.show(start)) @if long { "…" } }
@@ -191,6 +197,7 @@ impl<'a> Row<'a> {
                     (file_link(line))
                     (self.under)
                     p.source { (self.source) }
+                    (self.history)
                 }
                 dd.act { (self.actions) }
             }

@@ -148,7 +148,7 @@ pub(super) fn results(screen: &Screen<'_>, query: &str) -> Result<Html<String>, 
             }
             @for (subject, lines) in groups {
                 section {
-                    h2 { a href=(link(subject)) { (marks.show(title(subject))) } }
+                    h2.head { a href=(link(subject)) { (marks.show(title(subject))) } }
                     dl { @for line in lines { (row(line)?) } }
                 }
             }

@@ -137,7 +137,8 @@ fn rows(
                 return editor(screen, line);
             }
             let mut row = Row::of(view, line, &marks);
-            row.under = html! { (reason(line)) (earlier(screen, line, &olds, asked)) };
+            row.under = reason(line);
+            row.history = earlier(screen, line, &olds, asked);
             row.actions = change_link(line, None);
             row.show()
         })
