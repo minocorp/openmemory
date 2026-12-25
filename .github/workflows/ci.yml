@@ -28,6 +28,11 @@ jobs:
       - if: runner.os == 'Linux'
         run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
+      - if: runner.os == 'Linux'
+        run: |
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+      - run: scripts/install-smoke.sh target/debug/openmemory
 
   lint:
     runs-on: ubuntu-latest
