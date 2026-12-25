@@ -129,7 +129,7 @@ impl Listed {
             Under::Config => machine.folder("XDG_CONFIG_HOME", ".config").join(name),
         };
         self.moved_by
-            .and_then(std::env::var_os)
+            .and_then(machine.variable)
             .map_or(folder, PathBuf::from)
     }
 

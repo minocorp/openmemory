@@ -1,0 +1,59 @@
+use std::path::{Path, PathBuf};
+
+use super::*;
+
+// A machine of its own in a folder, with Cursor on it, and nothing that keeps a service.
+struct Home {
+    folder: tempfile::TempDir,
+    machine: Machine,
+}
+
+impl Home {
+    fn new() -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::create_dir(folder.path().join(".cursor")).unwrap();
+        let machine = Machine {
+            home: folder.path().to_owned(),
+            data: folder.path().join(".openmemory"),
+            variable: |_| None,
+        };
+        std::fs::create_dir(&machine.data).unwrap();
+        // A port on which nothing answers.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let settings = format!("OPENMEMORY_LISTEN=127.0.0.1:{port}\n");
+        std::fs::write(machine.data.join(config::FILE), settings).unwrap();
+        Self { folder, machine }
+    }
+
+    async fn set_up(&self) {
+        let config = Config::in_folder(&self.machine.data).unwrap();
+        setup_on(&self.machine, Keeper::Nobody, config)
+            .await
+            .unwrap();
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.folder.path().join(name)
+    }
+}
+
+fn text(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_default()
+}
+
+#[tokio::test]
+async fn a_machine_whose_agents_use_a_memory_elsewhere_is_left_alone() {
+    let home = Home::new();
+    let entry = home.path(".cursor/mcp.json");
+    std::fs::write(&entry, "{\"mine\": 1}").unwrap();
+    std::fs::create_dir(home.machine.data.join("tokens")).unwrap();
+    let note = home.machine.data.join("tokens/elsewhere");
+    std::fs::write(note, "https://memory.example.com").unwrap();
+    home.set_up().await;
+    assert_eq!(text(&entry), "{\"mine\": 1}");
+    assert!(!home.machine.data.join("memory.db").exists());
+}

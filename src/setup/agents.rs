@@ -114,6 +114,10 @@ pub(super) struct Outcome {
 }
 
 impl Outcome {
+    pub(super) fn any(&self) -> bool {
+        !self.done.is_empty()
+    }
+
     pub(super) fn report_connected(&self) {
         let Self { done, failed } = self;
         if done.is_empty() && failed.is_empty() {

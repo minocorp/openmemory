@@ -32,13 +32,24 @@ const THEN: &str = "Then ask another:  When do I send invoices?";
 
 pub async fn setup(config: Config) -> anyhow::Result<()> {
     let machine = Machine::here(config.data.clone())?;
-    let keeper = Keeper::here();
-    keeper.stop(&machine)?;
+    setup_on(&machine, Keeper::here(), config).await
+}
+
+async fn setup_on(machine: &Machine, keeper: Keeper, config: Config) -> anyhow::Result<()> {
+    // The installer is also how a machine is updated, and must not take its agents elsewhere.
+    if let Some(address) = remote::elsewhere(machine)? {
+        println!(
+            "The agents here use the memory at {address} and were left there; for a memory of this machine's own, run `{} remove` first.",
+            machine.typed()
+        );
+        return Ok(());
+    }
+    keeper.stop(machine)?;
     let kept_by_hand = keeper == Keeper::Nobody && service::answering_now(local(config.listen));
     let config = if kept_by_hand {
         config
     } else {
-        settle(&machine, config).await?
+        settle(machine, config).await?
     };
     let app = App::open(config)?;
     let owner = app
@@ -48,18 +59,18 @@ pub async fn setup(config: Config) -> anyhow::Result<()> {
     let address = local(app.config().listen);
     if keeper != Keeper::Nobody {
         let program = std::env::current_exe().context("find this program")?;
-        keeper.start(&machine, &program).await?;
+        keeper.start(machine, &program).await?;
         if !service::answering(address).await {
             bail!(
                 "the service was started but does not answer at {address}; see {}",
-                keeper.log(&machine)
+                keeper.log(machine)
             );
         }
     }
 
-    let found = Agent::found(&machine);
-    let outcome = agents::connect(&machine, &found, &format!("http://{address}"), |agent| {
-        token(&app, &machine, owner, agent)
+    let found = Agent::found(machine);
+    let outcome = agents::connect(machine, &found, &format!("http://{address}"), |agent| {
+        token(&app, machine, owner, agent)
     });
 
     let url = app.config().public_url.origin().to_owned();
@@ -77,7 +88,7 @@ pub async fn setup(config: Config) -> anyhow::Result<()> {
     println!("{FIRST}");
     println!("{THEN}");
     println!("Your memory is in {}.", machine.data.display());
-    hint_path(&machine);
+    hint_path(machine);
     if keeper != Keeper::Nobody || kept_by_hand {
         crate::open_page(&app).await?;
     }
@@ -147,11 +158,13 @@ fn hint_path(machine: &Machine) {
     let Some(folder) = program.as_deref().and_then(|program| program.parent()) else {
         return;
     };
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    if folder.starts_with(&machine.home) && !std::env::split_paths(&path).any(|on| on == folder) {
+    if folder.starts_with(&machine.home) && !machine.on_path(folder) {
         println!(
             "To type `openmemory` yourself, add {} to your PATH.",
             folder.display()
         );
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::io::Write as _;
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use anyhow::{Context, bail};
@@ -9,6 +10,7 @@ use serde_json::json;
 use crate::access::secret::Secret;
 use crate::config::{Config, PublicUrl};
 use crate::setup::agents::{self, Agent};
+use crate::setup::files::{self, Holds};
 use crate::setup::machine::{self, Machine};
 
 const SCRIPT: &str = include_str!("connect.sh");
@@ -53,11 +55,24 @@ pub fn connect(config: Config, address: &str) -> anyhow::Result<()> {
         Ok(Secret::given(token))
     });
     outcome.report_connected();
+    if outcome.any() {
+        let note = elsewhere_file(&machine);
+        files::write(&note, address.origin(), Holds::Secret).context("note the address")?;
+    }
     println!(
         "The agents here now use the memory at {}.",
         address.origin()
     );
     Ok(())
+}
+
+// Written beside the tokens of a memory on another machine, and gone with them.
+fn elsewhere_file(machine: &Machine) -> PathBuf {
+    machine.data.join("tokens/elsewhere")
+}
+
+pub(super) fn elsewhere(machine: &Machine) -> anyhow::Result<Option<String>> {
+    files::read(&elsewhere_file(machine))
 }
 
 // curl does the asking: the hooks need it anyway, and it knows this machine's certificates.
