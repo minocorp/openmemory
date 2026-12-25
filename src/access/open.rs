@@ -70,9 +70,12 @@ pub async fn open_page(app: &App) -> anyhow::Result<()> {
 // A memory that only this machine reaches is brought to another one through SSH.
 // `connection` is "their address, their port, this address, this port".
 fn tunnel(url: &PublicUrl, connection: Option<&str>, user: Option<&str>) -> Option<String> {
+    if !url.is_local() {
+        return None;
+    }
     let mut parts = connection?.split_whitespace().skip(2);
     let (host, ssh) = (parts.next()?, parts.next()?);
-    let port = url.port().filter(|_| url.is_local())?;
+    let port = url.port();
     let at = user.map_or_else(|| host.to_owned(), |user| format!("{user}@{host}"));
     let option = if ssh == "22" {
         String::new()

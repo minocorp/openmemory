@@ -107,6 +107,7 @@ fn read(text: &str) -> HashMap<String, String> {
 pub(crate) struct PublicUrl {
     origin: String,
     host: String,
+    port: u16,
     local: bool,
 }
 
@@ -120,9 +121,11 @@ impl PublicUrl {
             && url.username().is_empty()
             && url.password().is_none();
         let safe = url.scheme() == "https" || (url.scheme() == "http" && local);
+        let port = url.port_or_known_default()?;
         (bare && safe).then(|| Self {
             origin: url.as_str().trim_end_matches('/').to_owned(),
             host: url.host_str().unwrap_or_default().to_owned(),
+            port,
             local,
         })
     }
@@ -135,8 +138,13 @@ impl PublicUrl {
         &self.host
     }
 
-    pub(crate) fn port(&self) -> Option<u16> {
-        Url::parse(&self.origin).ok()?.port_or_known_default()
+    pub(crate) fn port(&self) -> u16 {
+        self.port
+    }
+
+    pub(crate) fn origin_with_port(&self) -> String {
+        let scheme = if self.is_https() { "https" } else { "http" };
+        format!("{scheme}://{}:{}", self.host, self.port)
     }
 
     pub(crate) fn is_https(&self) -> bool {

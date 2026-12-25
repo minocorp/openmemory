@@ -42,6 +42,8 @@ CREATE INDEX line_forgotten_by ON line (forgotten_by) WHERE forgotten_by IS NOT 
 CREATE TABLE ending (
   line INTEGER NOT NULL,
   by INTEGER NOT NULL,
+  -- The line had been saved wrong, so it was never true.
+  wrong INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (line, by)
 ) STRICT, WITHOUT ROWID;
 

@@ -35,7 +35,7 @@ pub fn router(app: App) -> Router {
     let hosts = ["localhost", "127.0.0.1", "::1", public_url.host()]
         .map(str::to_owned)
         .to_vec();
-    let mcp = agent::service(app.agents().clone(), hosts, public_url.origin().to_owned());
+    let mcp = agent::service(app.agents().clone(), hosts, public_url.origin_with_port());
     let mcp = move |caller: Caller, mut request: Request| {
         let mcp = mcp.clone();
         async move {

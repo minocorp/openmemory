@@ -46,6 +46,8 @@ pub(crate) const ENDED: &str = "no longer true";
 pub(crate) enum State {
     Now,
     Over,
+    // Saved wrong and corrected since, so it was never true.
+    Wrong,
     Removed,
 }
 
@@ -94,6 +96,10 @@ impl Line {
 
     pub(crate) fn is_now(&self) -> bool {
         self.state == State::Now
+    }
+
+    pub(crate) fn is_past(&self) -> bool {
+        matches!(self.state, State::Over | State::Wrong)
     }
 
     pub(crate) fn is_private(&self) -> bool {

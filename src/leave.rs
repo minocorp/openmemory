@@ -91,9 +91,14 @@ fn page(view: &View, subject: &str, lines: &[&Line]) -> String {
         lines.join("\n")
     };
     let mut out = format!("# {subject}\n\n{}\n", under(State::Now));
-    let over = under(State::Over);
-    if !over.is_empty() {
-        let _ = write!(out, "\n## No longer true\n\n{over}\n");
+    for (heading, state) in [
+        ("No longer true", State::Over),
+        ("Saved wrong and corrected", State::Wrong),
+    ] {
+        let past = under(state);
+        if !past.is_empty() {
+            let _ = write!(out, "\n## {heading}\n\n{past}\n");
+        }
     }
     out
 }

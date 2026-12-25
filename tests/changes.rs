@@ -51,6 +51,37 @@ async fn a_line_is_corrected_ended_and_its_subject_renamed() -> Outcome {
 }
 
 #[tokio::test]
+async fn what_was_saved_wrong_is_never_told_as_history() -> Outcome {
+    let memory = Memory::new()?;
+    let mino = &memory.mino;
+    let wrong = mino.told("Acme", "monthly fee", "520,000 KRW").await?;
+    let fix = [
+        ("id", &*wrong.to_string()),
+        ("text", "450,000 KRW"),
+        ("why", ""),
+    ];
+    mino.post("/fix", &fix).await?;
+    let told = mino.call("recall", json!({"query": "Acme"})).await?;
+    assert!(told.contains("saved wrong, corrected"), "{told}");
+    assert!(!told.contains("old, until"), "{told}");
+    assert!(mino.get("/s?name=Acme").await?.says("Saved wrong"));
+    assert!(mino.get("/?q=520,000").await?.says("Saved wrong: "));
+
+    let right = mino.told("Birch", "monthly fee", "300,000 KRW").await?;
+    let change = [
+        ("id", &*right.to_string()),
+        ("text", "350,000 KRW"),
+        ("why", ""),
+        ("changed", "1"),
+    ];
+    mino.post("/fix", &change).await?;
+    let told = mino.call("recall", json!({"query": "Birch"})).await?;
+    assert!(told.contains("old, until"), "{told}");
+    assert!(mino.get("/s?name=Birch").await?.says("Until "));
+    Ok(())
+}
+
+#[tokio::test]
 async fn what_an_agent_forgot_can_be_restored() -> Outcome {
     let memory = Memory::new()?;
     let mino = &memory.mino;

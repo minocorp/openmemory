@@ -51,6 +51,7 @@ fn alone(title: &str, content: Markup) -> Html<String> {
     let frame = Frame {
         title: Some(title),
         script: true,
+        alone: true,
         ..Frame::default()
     };
     page(frame, html! { div.first { (content) } })

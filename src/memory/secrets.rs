@@ -16,16 +16,28 @@ static SHAPES: LazyLock<Vec<(&str, Option<Regex>)>> = LazyLock::new(|| {
                 r"|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|xox[abprs]-[\w-]{10,}|eyJ[\w-]{10,}\.[\w-]{10,}\.)",
             )),
         ),
-        (
-            "a resident registration number",
-            regex(r"\b\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])-[1-8]\d{6}\b"),
-        ),
     ]
 });
+static RESIDENT: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    regex(r"\b\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?P<gap>[- ]?)[1-8]\d{6}\b")
+});
+static KEY: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    regex(concat!(
+        r"(?i)(?:(?:api|access|secret|private|client)[ _-]?(?:key|token|secret|키)|token|secret|토큰|시크릿)",
+        r#"\s*(?:is\b|=|:|은|는)\s*["'`]?(?P<word>[A-Za-z0-9_-]{16,})"#,
+    ))
+});
+// "postgres://name:password@host"
+static ADDRESS: LazyLock<Option<Regex>> =
+    LazyLock::new(|| regex(r"[a-z][a-z0-9+.-]*://[^\s/:@]*:(?P<word>[^\s/@]{4,})@"));
 static CARD: LazyLock<Option<Regex>> =
     LazyLock::new(|| regex(r"\b(?:\d{4}[- ]){3}\d{1,4}\b|\b[3-6]\d{14,15}\b"));
-static PASSWORD: LazyLock<Option<Regex>> =
-    LazyLock::new(|| regex(r"(?i)(?:password|passwd|passcode|비밀번호|비번|암호)"));
+static PASSWORD: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    regex(r"(?i)(?:password|passwd|passcode|passphrase|\b(?:pw|pwd|pin)\b|비밀번호|비번|암호)")
+});
+// These are often plain words, and people like to have them remembered.
+static WIRELESS: LazyLock<Option<Regex>> =
+    LazyLock::new(|| regex(r"(?i)(?:wi-?fi|wlan|router|와이파이|공유기)\s*$"));
 static WHOSE: LazyLock<Option<Regex>> =
     LazyLock::new(|| regex(r"(?i)^\s+(?:for|to|of)\s+[\w .'-]{1,30}?(?P<then>\s*(?:\bis\b|=|:))"));
 static STATED: LazyLock<Option<Regex>> =
@@ -48,7 +60,56 @@ pub(crate) fn secret_in(text: &str) -> Option<&'static str> {
     }) {
         return Some("a card number");
     }
-    states_password(text).then_some("a password")
+    if holds_resident_number(text) {
+        return Some("a resident registration number");
+    }
+    let words = |shape: &'static LazyLock<Option<Regex>>| {
+        shape
+            .iter()
+            .flat_map(|shape| shape.captures_iter(text))
+            .filter_map(|found| found.name("word"))
+            .map(|word| word.as_str())
+    };
+    if words(&KEY).any(looks_drawn_by_lot) {
+        return Some("an API key or token");
+    }
+    let in_an_address = words(&ADDRESS).any(|word| looks_like_password(word, true));
+    (in_an_address || states_password(text)).then_some("a password")
+}
+
+// Thirteen digits in a row are more often a barcode, so there the check digit decides.
+fn holds_resident_number(text: &str) -> bool {
+    RESIDENT.as_ref().is_some_and(|shape| {
+        shape.captures_iter(text).any(|found| {
+            found.name("gap").is_some_and(|gap| !gap.is_empty())
+                || text.contains("주민")
+                || found.get(0).is_some_and(|number| {
+                    let weights = [2, 3, 4, 5, 6, 7, 8, 9, 2, 3, 4, 5];
+                    checks(number.as_str(), &weights, |sum| (11 - sum % 11) % 10)
+                        && !checks(number.as_str(), &[1, 3].repeat(6), |sum| {
+                            (10 - sum % 10) % 10
+                        })
+                })
+        })
+    })
+}
+
+// Whether the last digit is what the weighted sum of the others asks for.
+fn checks(number: &str, weights: &[u32], last: impl Fn(u32) -> u32) -> bool {
+    let digits: Vec<u32> = number.chars().filter_map(|c| c.to_digit(10)).collect();
+    let sum = digits
+        .iter()
+        .zip(weights)
+        .map(|(digit, weight)| digit * weight);
+    digits.last() == Some(&last(sum.sum()))
+}
+
+fn looks_drawn_by_lot(word: &str) -> bool {
+    word.split(['-', '_']).any(|part| {
+        part.len() >= 8
+            && part.contains(|c: char| c.is_ascii_digit())
+            && part.contains(|c: char| c.is_ascii_alphabetic())
+    })
 }
 
 fn passes_luhn(number: &str) -> bool {
@@ -77,24 +138,59 @@ fn states_password(text: &str) -> bool {
     };
     password.find_iter(text).any(|name| {
         let mut rest = text.get(name.end()..).unwrap_or_default();
+        let mut owner = "";
         if let Some(then) = whose.captures(rest).and_then(|found| found.name("then")) {
-            rest = rest.get(then.start()..).unwrap_or_default();
+            (owner, rest) = rest.split_at(then.start());
         }
         let verb = stated.find(rest);
+        // The name in "$DB_PASSWORD@host" says nothing about what follows it.
+        if verb.is_none() && name.as_str().is_ascii() && !rest.starts_with(char::is_whitespace) {
+            return false;
+        }
         let after = verb.map_or(rest, |verb| rest.get(verb.end()..).unwrap_or_default());
         if !name.as_str().is_ascii() && DOOR_CODE.as_ref().is_some_and(|code| code.is_match(rest)) {
             return true;
         }
+        let before = text.get(..name.start()).unwrap_or_default();
+        let wireless = WIRELESS
+            .as_ref()
+            .is_some_and(|kind| kind.is_match(before) || kind.is_match(owner));
         value
             .captures(after)
             .and_then(|found| found.name("word"))
-            .is_some_and(|word| looks_like_password(word.as_str(), verb.is_some()))
+            .is_some_and(|word| {
+                looks_like_password(word.as_str(), verb.is_some())
+                    || (wireless && verb.is_some() && is_the_last_word(word.as_str(), after))
+            })
     })
 }
 
+// "The wifi password is bluemountain", but not "... is required".
+fn is_the_last_word(raw: &str, after: &str) -> bool {
+    let word = trimmed(raw);
+    let rest = after.split_once(raw).map_or("", |(_, rest)| rest);
+    word.len() >= 8
+        && !word.ends_with("ed")
+        && word.chars().all(|c| c.is_ascii_alphabetic())
+        && (word.len() < raw.len() || rest.trim().is_empty() || rest.starts_with('\n'))
+}
+
+fn trimmed(word: &str) -> &str {
+    word.trim_end_matches(['"', '\'', '`', '.', ',', ';', ')'])
+}
+
+// "${DB_PASSWORD}", "$DB_PASSWORD", "<password>" and "****" stand for a password.
+fn is_placeholder(word: &str) -> bool {
+    let name = word.strip_prefix('$').unwrap_or_default();
+    word.starts_with("${")
+        || word.starts_with('<')
+        || word.chars().all(|c| "*xX.".contains(c))
+        || (!name.is_empty() && name.chars().all(|c| c.is_ascii_uppercase() || c == '_'))
+}
+
 fn looks_like_password(raw: &str, stated: bool) -> bool {
-    let word = raw.trim_end_matches(['"', '\'', '`', '.', ',', ';', ')']);
-    if word.len() < 4 || word.eq_ignore_ascii_case("1password") {
+    let word = trimmed(raw);
+    if word.len() < 4 || word.eq_ignore_ascii_case("1password") || is_placeholder(word) {
         return false;
     }
     let signs = word.contains(['!', '@', '#', '$', '%', '^', '&', '*', '+', '?', '~']);
@@ -126,6 +222,17 @@ mod tests {
             "와이파이 비번 qwer1234!",
             "현관 비번 4821#",
             "현관 비번 4821",
+            "900101 1234567",
+            "주민번호 9001011234567",
+            "9001011234568",
+            "pw: hunter2-Blue!",
+            "The PIN is 4821",
+            "postgres://admin:Sup3rS3cret@db/app",
+            "API_KEY=0f8fad5bd9cb469fa16570867728950e",
+            "The API key is 7c9e6679-7425-40de-944b-e07fc1f90ae7",
+            "The wifi password is bluemountain",
+            "password for the Wi-Fi: bluemountain",
+            "와이파이 비밀번호는 bluemountain.",
         ] {
             assert!(secret_in(text).is_some(), "{text}");
         }
@@ -142,6 +249,16 @@ mod tests {
             "비밀번호는 매달 바꾼다",
             "비밀번호 2024년 정책",
             "450,000 KRW",
+            "barcode 8801062628476",
+            "The wifi password is required",
+            "The wifi password is printed on the router",
+            "password: string",
+            "password: ${DB_PASSWORD}",
+            "DATABASE_URL=postgres://postgres:postgres@localhost:5432/app",
+            "postgres://app:$DB_PASSWORD@db/app",
+            "Token: design-tokens-2026-v2-final",
+            "pin 13 drives the light",
+            "The secret is to start early",
         ] {
             assert_eq!(secret_in(text), None, "{text}");
         }

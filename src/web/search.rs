@@ -10,21 +10,45 @@ use crate::web::Screen;
 use crate::web::home::by_subject;
 use crate::web::long::fold;
 use crate::web::page::{Frame, page};
-use crate::web::pieces::{Marks, Row, cut, link, plural};
+use crate::web::pieces::{Marks, Row, cut, link, plain, plural};
 
 const MOST: usize = 40;
 const MOST_OVER: usize = 10;
 const EXCERPT: usize = 180;
 const QUERY: usize = 300;
 
-// The part of a note around the first word asked for.
+// The part of a text around the first of these words that is in it.
 fn excerpt(text: &str, query: &str) -> String {
-    let first = query.split_whitespace().next().unwrap_or_default();
-    let found = Marks::first(first, text).unwrap_or(0);
+    let found = query
+        .split_whitespace()
+        .find_map(|word| Marks::first(word, text))
+        .unwrap_or(0);
     let before = text.get(..found).unwrap_or_default();
     let skip = before.chars().count().saturating_sub(60);
     let from: String = text.chars().skip(skip).take(EXCERPT).collect();
-    from.split_whitespace().collect::<Vec<_>>().join(" ")
+    let from = from.trim();
+    // Begins with a whole word.
+    let from = if skip == 0 {
+        from
+    } else {
+        from.split_once(' ').map_or(from, |(_, rest)| rest)
+    };
+    from.to_owned()
+}
+
+// What a line says; a file without its marks.
+fn words(screen: &Screen<'_>, line: &Line) -> rusqlite::Result<String> {
+    let text = screen.app.memory().text(line)?;
+    Ok(if line.is_note() { plain(&text) } else { text })
+}
+
+fn counted(found: &[&Line]) -> String {
+    let files = found.iter().filter(|line| line.is_note()).count();
+    match (found.len() - files, files) {
+        (facts, 0) => plural(facts, "fact"),
+        (0, files) => plural(files, "file"),
+        (facts, files) => format!("{} and {}", plural(facts, "fact"), plural(files, "file")),
+    }
 }
 
 pub(super) fn results(screen: &Screen<'_>, query: &str) -> Result<Html<String>, Failure> {
@@ -50,7 +74,7 @@ pub(super) fn results(screen: &Screen<'_>, query: &str) -> Result<Html<String>, 
             if line.text == ENDED {
                 continue;
             }
-            if old.state == State::Over {
+            if old.is_past() {
                 before.entry(line.id).or_insert(old);
             }
             if seen.insert(line.id) {
@@ -59,6 +83,7 @@ pub(super) fn results(screen: &Screen<'_>, query: &str) -> Result<Html<String>, 
         }
     }
     let found = now.len();
+    let counted = counted(&now);
     now.truncate(MOST);
     let over: Vec<&Line> = past
         .into_iter()
@@ -68,21 +93,26 @@ pub(super) fn results(screen: &Screen<'_>, query: &str) -> Result<Html<String>, 
     let marks = Marks::new(query);
     let row = |line: &Line| -> Result<maud::Html, Failure> {
         let mut row = Row::of(line, &marks);
-        let full = screen.app.memory().text(line)?;
+        let full = words(screen, line)?;
         let text;
         if line.is_note() {
             text = excerpt(&full, query);
             row.text = &text;
         }
         if let Some(old) = before.get(&line.id) {
-            let old = screen.app.memory().text(old)?;
+            let was = if old.state == State::Wrong {
+                "Saved wrong: "
+            } else {
+                "Was: "
+            };
+            let old = words(screen, old)?;
             let shown = format!("{} {} {full}", line.subject, line.label);
             // A word that only the old value holds is why the line was found.
             let lost = query.split_whitespace().find(|word| {
                 Marks::first(word, &old).is_some() && Marks::first(word, &shown).is_none()
             });
             if let Some(word) = lost {
-                row.under = html! { p.dim { "Was: " (marks.show(&excerpt(&old, word))) } };
+                row.under = html! { p.dim { (was) (marks.show(&excerpt(&old, word))) } };
             }
         }
         Ok(row.show(view))
@@ -91,7 +121,7 @@ pub(super) fn results(screen: &Screen<'_>, query: &str) -> Result<Html<String>, 
     let content = html! {
         h1 {
             @if found > MOST { "The " (MOST) " closest" }
-            @else if found > 0 { (plural(found, "fact")) " about “" (query) "”" }
+            @else if found > 0 { (counted) " about “" (query) "”" }
             @else if !over.is_empty() { "Nothing that is still true about “" (query) "”" }
             @else { "Nothing about “" (query) "”" }
         }

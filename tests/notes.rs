@@ -108,6 +108,32 @@ async fn a_folder_from_the_browser_arrives_and_secrets_stay_out() -> Outcome {
 }
 
 #[tokio::test]
+async fn a_file_is_shown_as_words_and_counted_as_a_file() -> Outcome {
+    let memory = Memory::new()?;
+    let mino = &memory.mino;
+    let note = "---\ntitle: Cafe\ntags: [old, moved]\n---\n\n# Cafe\n\nThe **deposit** went to [[Birch]].\n";
+    mino.upload(
+        "/import",
+        &[
+            Part::Text("path", "cafe.md"),
+            Part::File("file", "a", note.as_bytes()),
+        ],
+    )
+    .await?;
+    let shown = "Cafe The deposit went to";
+    assert!(mino.get("/all?files=true").await?.says(shown));
+    let found = mino.get("/?q=birch").await?;
+    assert!(
+        found.says("1 file about") && found.says(shown),
+        "{}",
+        found.text()
+    );
+    mino.told("Birch", "deposit", "300 euros").await?;
+    assert!(mino.get("/?q=birch").await?.says("1 fact and 1 file about"));
+    Ok(())
+}
+
+#[tokio::test]
 async fn everything_leaves_as_a_zip_and_comes_back() -> Outcome {
     let memory = Memory::new()?;
     let mino = &memory.mino;

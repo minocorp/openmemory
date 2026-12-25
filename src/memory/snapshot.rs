@@ -14,6 +14,13 @@ pub(crate) struct Snapshot {
     identity: String,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct Ending {
+    line: LineId,
+    by: LineId,
+    wrong: bool,
+}
+
 impl Snapshot {
     // Thousands of lines are read again after every save, so what `earlier` holds is taken from there.
     pub(super) fn load(db: &Connection, earlier: &Self) -> rusqlite::Result<Self> {
@@ -37,46 +44,51 @@ impl Snapshot {
             }
         }
         let endings = endings(db)?;
-        for &(old, by) in &endings {
-            now.end(old, by);
+        for ending in &endings {
+            now.end(*ending);
         }
-        for (old, by) in now.passed_on(&endings) {
-            now.end(old, by);
+        for ending in now.passed_on(&endings) {
+            now.end(ending);
         }
         Ok(now)
     }
 
     // An undone line lets go of what it ended, unless a line that stands has ended it since: then
     // that one has ended both.
-    fn passed_on(&self, endings: &[(LineId, LineId)]) -> Vec<(LineId, LineId)> {
+    fn passed_on(&self, endings: &[Ending]) -> Vec<Ending> {
         let let_go = |by: LineId| {
             self.line(by)
                 .is_some_and(|line| self.is_undone(line.change))
         };
-        let released: Vec<(LineId, LineId)> = endings
+        let released: Vec<Ending> = endings
             .iter()
-            .filter(|(_, by)| let_go(*by))
+            .filter(|ending| let_go(ending.by))
             .copied()
             .collect();
         if released.is_empty() {
             return released;
         }
         let mut by_line: HashMap<LineId, Vec<LineId>> = HashMap::new();
-        for &(old, by) in endings {
-            by_line.entry(old).or_default().push(by);
+        for ending in endings {
+            by_line.entry(ending.line).or_default().push(ending.by);
         }
-        let mut out = Vec::new();
-        for (old, by) in released {
+        let mut out: Vec<Ending> = Vec::new();
+        for Ending { line, by, .. } in released {
             let (mut queue, mut seen) = (vec![by], HashSet::from([by]));
             while let Some(undone) = queue.pop() {
                 for &later in by_line.get(&undone).into_iter().flatten() {
                     if !seen.insert(later) {
                         continue;
                     }
+                    let same = |ending: &Ending| ending.line == line && ending.by == later;
                     if let_go(later) {
                         queue.push(later);
-                    } else if !endings.contains(&(old, later)) && !out.contains(&(old, later)) {
-                        out.push((old, later));
+                    } else if !endings.iter().chain(&out).any(same) {
+                        out.push(Ending {
+                            line,
+                            by: later,
+                            wrong: false,
+                        });
                     }
                 }
             }
@@ -84,22 +96,22 @@ impl Snapshot {
         out
     }
 
-    fn end(&mut self, old: LineId, by: LineId) {
-        let Some(old_place) = self.place(old) else {
+    fn end(&mut self, Ending { line, by, wrong }: Ending) {
+        let Some(old_place) = self.place(line) else {
             return;
         };
         let by_place = self.place(by);
         // Only undoing the save that ended a line brings it back; forgetting or erasing that save does not.
         let ender_undone = self.line(by).is_some_and(|by| self.is_undone(by.change));
         if let Some(by) = by_place.and_then(|place| self.lines.get_mut(place)) {
-            by.ended.push(old);
+            by.ended.push(line);
         }
         if let Some(line) = self.lines.get_mut(old_place) {
             if by_place.is_some() {
                 line.enders.push(by);
             }
             if line.state == State::Now && !ender_undone {
-                line.state = State::Over;
+                line.state = if wrong { State::Wrong } else { State::Over };
             }
         }
     }
@@ -204,9 +216,15 @@ fn changes(db: &Connection, agents: &mut Agents) -> rusqlite::Result<Vec<Change>
     .collect()
 }
 
-fn endings(db: &Connection) -> rusqlite::Result<Vec<(LineId, LineId)>> {
-    db.prepare_cached("SELECT line, by FROM ending ORDER BY by, line")?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+fn endings(db: &Connection) -> rusqlite::Result<Vec<Ending>> {
+    db.prepare_cached("SELECT line, by, wrong FROM ending ORDER BY by, line")?
+        .query_map([], |row| {
+            Ok(Ending {
+                line: row.get(0)?,
+                by: row.get(1)?,
+                wrong: row.get(2)?,
+            })
+        })?
         .collect()
 }
 

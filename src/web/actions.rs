@@ -69,6 +69,8 @@ pub(super) struct Fix {
     text: String,
     #[serde(default)]
     why: String,
+    // Sent by "Save change": what stood there was right until now.
+    changed: Option<String>,
 }
 
 pub(super) async fn fix(
@@ -99,7 +101,12 @@ pub(super) async fn fix(
                 unfinished: old.unfinished,
                 file: old.filename.is_some().then_some(Attached::From(&old)),
             };
-            writing.add(&new, &[id]).map(|_| true)
+            if form.changed.is_some() || text == old.text {
+                writing.add(&new, &[id])?;
+            } else {
+                writing.correct(&new, id)?;
+            }
+            Ok(true)
         })?;
         if !still_there {
             let problem = format!(

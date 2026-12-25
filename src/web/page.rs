@@ -12,6 +12,8 @@ pub(crate) struct Frame<'a> {
     pub(crate) query: Option<&'a str>,
     pub(crate) footer: Option<Html>,
     pub(crate) script: bool,
+    // One question at a time, which people also see before they are signed in.
+    pub(crate) alone: bool,
 }
 
 impl<'a> Frame<'a> {
@@ -43,7 +45,9 @@ pub(crate) fn page(frame: Frame<'_>, content: Html) -> axum::response::Html<Stri
                                 aria-label="Search everything" value=(query);
                         }
                     }
-                    a.to-access href="/access" title="Agents, people and you" { "Access" }
+                    @if !frame.alone {
+                        a.to-access href="/access" title="Agents, people and you" { "Access" }
+                    }
                 }
             }
             main { (content) }

@@ -1,7 +1,7 @@
 use std::fmt::Write;
 
 use crate::clock::Moment;
-use crate::memory::{Line, Memory, View, spelled};
+use crate::memory::{Line, Memory, State, View, spelled};
 
 pub(super) const LINE: usize = 400;
 const NOTE: usize = 250;
@@ -119,7 +119,12 @@ impl Speaker<'_> {
         let past = self.view.history(line);
         for step in past.iter().take(MOST_PAST) {
             let (old, by) = (step.line, step.by);
-            let _ = write!(out, "\n    old, until {}: ", by.at.date());
+            let fate = if old.state == State::Wrong {
+                "saved wrong, corrected"
+            } else {
+                "old, until"
+            };
+            let _ = write!(out, "\n    {fate} {}: ", by.at.date());
             if spelled(&old.label) != spelled(&by.label) {
                 let _ = write!(out, "{}: ", old.label);
             }

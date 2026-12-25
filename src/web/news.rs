@@ -64,12 +64,14 @@ impl<'a> News<'a> {
         let Some(first) = others.next() else {
             return Some("Undo".to_owned());
         };
-        let named = if first.label == line.label {
+        let named = if first.subject == line.subject {
+            capitalized(&first.label)
+        } else if first.label == line.label {
             title(&first.subject).to_owned()
         } else {
-            capitalized(&first.label)
+            format!("{} · {}", title(&first.subject), first.label)
         };
-        let (start, long) = cut(&named, 24);
+        let (start, long) = cut(&named, 32);
         let mut label = format!("Undo, also {start}{}", if long { "…" } else { "" });
         match others.count() {
             0 => {}

@@ -77,6 +77,16 @@ impl<'tx> Writing<'tx> {
         Ok(id)
     }
 
+    // Takes the place of a line that had been saved wrong.
+    pub(crate) fn correct(&mut self, new: &NewLine<'_>, wrong: LineId) -> rusqlite::Result<LineId> {
+        let id = self.put(new, &[wrong])?;
+        self.tx
+            .prepare_cached("UPDATE ending SET wrong = 1 WHERE by = ?1")?
+            .execute([id])?;
+        self.look_again()?;
+        Ok(id)
+    }
+
     fn put(&self, new: &NewLine<'_>, ends: &[LineId]) -> rusqlite::Result<LineId> {
         let (filename, size) = match new.file {
             Some(Attached::Upload { name, content }) => (
@@ -230,8 +240,8 @@ pub(super) fn erase(db: &Connection, id: LineId) -> rusqlite::Result<()> {
     index::remove(db, id)?;
     // What stood before the erased line now leads to what came after it.
     db.prepare_cached(
-        "INSERT OR IGNORE INTO ending (line, by)
-         SELECT before.line, after.by
+        "INSERT OR IGNORE INTO ending (line, by, wrong)
+         SELECT before.line, after.by, before.wrong
          FROM ending AS before
          JOIN ending AS after ON after.line = before.by
          WHERE before.by = ?1",

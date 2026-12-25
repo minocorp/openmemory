@@ -34,13 +34,17 @@ pub(super) fn editor(screen: &Screen<'_>, line: &Line) -> Markup {
                         span { button.primary { "Save correction" } }
                         small { "It was saved wrong." }
                     }
+                    div.choice {
+                        span { button name="changed" value="1" { "Save change" } }
+                        small { "It was right until now. The old value stays in the history." }
+                    }
                 }
                 div.choice {
                     form method="post" action="/end" {
                         input type="hidden" name="id" value=(line.id);
                         button { "No longer true" }
                     }
-                    small { "It was right until now. It stays in the history." }
+                    small { "It was right until now, and nothing takes its place." }
                 }
                 @if own {
                     div.choice {

@@ -4,7 +4,7 @@ use regex::{Regex, RegexBuilder};
 use url::form_urlencoded::byte_serialize;
 
 use crate::memory::{ChangeId, IMPORT, Line, State, Turn, View, WEB};
-use crate::told::{capitalized, date, told, value};
+use crate::told::{capitalized, date, title, told, value};
 
 const LONG_TEXT: usize = 2000;
 pub(super) const LONG_BRIEF: usize = 600;
@@ -39,11 +39,25 @@ pub(super) fn cut(text: &str, most: usize) -> (&str, bool) {
     }
 }
 
+// What a Markdown file says, without its marks and without the fields on top of it.
+pub(super) fn plain(text: &str) -> String {
+    let fields = text
+        .strip_prefix("---\n")
+        .and_then(|rest| rest.split_once("\n---\n"));
+    let body = fields.map_or(text, |(_, body)| body);
+    let bare: String = body.chars().filter(|c| !"*`[]".contains(*c)).collect();
+    let words = bare.split_whitespace();
+    words
+        .filter(|word| word.contains(|c: char| !"#>-=|".contains(c)))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 pub(super) fn change_link(line: &Line, class: Option<&str>) -> Html {
     html! {
         @if !line.is_note() {
             a class=[class] href={ (link(&line.subject)) "&change=" (line.id) }
-                aria-label={ "Change " (line.label) } { "Change" }
+                aria-label={ "Change " (title(&line.subject)) " " (line.label) } { "Change" }
         }
     }
 }
@@ -146,14 +160,17 @@ impl<'a> Row<'a> {
 
     pub(super) fn show(self, view: &View) -> Html {
         let line = self.line;
-        let over = line.state == State::Over;
-        let until = over
-            .then(|| view.enders(line).last())
-            .flatten()
-            .map(|by| date(by.at));
+        let fate = match line.state {
+            State::Over => view
+                .enders(line)
+                .last()
+                .map(|by| format!("Until {}", date(by.at))),
+            State::Wrong => Some("Saved wrong".to_owned()),
+            State::Now | State::Removed => None,
+        };
         let (start, long) = cut(self.text, LONG_TEXT);
         html! {
-            li.row.past[over] id={ "l" (line.id) } {
+            li.row.past[line.is_past()] id={ "l" (line.id) } {
                 div {
                     p { b { (self.marks.show(&self.lead)) } " " (self.marks.show(start)) @if long { "…" } }
                     @if long {
@@ -164,7 +181,7 @@ impl<'a> Row<'a> {
                 }
                 div.by {
                     span {
-                        @if let Some(until) = until { "Until " (until) " · " }
+                        @if let Some(fate) = fate { (fate) " · " }
                         (told(view, line, "You"))
                     }
                     (self.actions)
@@ -230,7 +247,7 @@ pub(super) fn fact(
             div.body {
                 p { (shown) @if long { "… " a href={ (link(&line.subject)) "#l" (line.id) } { "Read all" } } }
                 @if was {
-                    @for old in view.ended(line).filter(|old| old.text != line.text) {
+                    @for old in view.ended(line).filter(|old| old.state == State::Over && old.text != line.text) {
                         @let (start, long) = cut(&old.text, WAS);
                         p.was { "Was: " (start) @if long { "…" } }
                     }
