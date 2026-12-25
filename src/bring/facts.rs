@@ -8,7 +8,8 @@ use zip::ZipArchive;
 use crate::bring::{Brought, IMPORT_BYTES, Reason};
 use crate::clock::Moment;
 use crate::memory::{
-    IMPORT, Line, NAME, NewLine, Told, View, Writing, one_line, secret_in, shortened, spelled,
+    IMPORT, Line, NAME, NewLine, Told, View, Writing, one_line, reserved, secret_in, shortened,
+    spelled,
 };
 
 pub(crate) const FACTS: &str = "openmemory.json";
@@ -88,8 +89,9 @@ impl Facts {
                 out.unchanged += 1;
                 continue;
             }
+            let known = names.get(&subject).copied().unwrap_or(&fact.subject);
             let line = NewLine {
-                subject: names.get(&subject).unwrap_or(&&*fact.subject),
+                subject: reserved(&fact.subject).unwrap_or(known),
                 label: &fact.label,
                 text: &fact.text,
                 why,

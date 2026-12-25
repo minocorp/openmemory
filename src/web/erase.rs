@@ -47,8 +47,9 @@ fn doomed(view: &View, asked: &Asked) -> Option<Doomed> {
         subject: line.subject.clone(),
         name: format!("{} · {}", title(&line.subject), line.label),
         lines: view
-            .whole(line, |line| line.person == me)
+            .whole(line, |_| true)
             .iter()
+            .filter(|line| line.person == me)
             .map(|line| line.id)
             .collect(),
         others: 0,

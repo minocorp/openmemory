@@ -58,19 +58,23 @@ fn safe(part: &str) -> String {
     if matches!(part, "." | "..") {
         return "-".to_owned();
     }
+    // A long name is cut before its ending.
+    let dot = part.rfind('.').filter(|dot| part.len() - dot <= 10);
+    let (stem, ending) = part.split_at(dot.unwrap_or(part.len()));
     let mut out = String::new();
-    for c in part.chars() {
-        if out.len() + c.len_utf8() > NAME_BYTES {
+    for c in stem.chars() {
+        if out.len() + c.len_utf8() + ending.len() > NAME_BYTES {
             break;
         }
         let odd = c.is_control() || "\\:*?\"<>|".contains(c);
         out.push(if odd { '-' } else { c });
     }
-    out
+    out + ending
 }
 
 fn bullet(view: &View, line: &Line) -> String {
-    let mut out = format!("- **{}**: {}", line.label, value(line));
+    let state = if line.unfinished { " (unfinished)" } else { "" };
+    let mut out = format!("- **{}**{state}: {}", line.label, value(line));
     if let Some(why) = &line.why {
         let _ = write!(out, " (why: {why})");
     }

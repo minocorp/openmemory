@@ -36,7 +36,7 @@ pub(super) fn recall(speaker: &Speaker<'_>, query: &str) -> rusqlite::Result<Str
     }
     let room = if about.len() > 3 { 500 } else { 12_000 };
     let last = about.len().saturating_sub(MOST_ON_SUBJECT);
-    let parts = about
+    let mut parts = about
         .into_iter()
         .skip(last)
         .map(|line| {
@@ -48,6 +48,11 @@ pub(super) fn recall(speaker: &Speaker<'_>, query: &str) -> rusqlite::Result<Str
             }
         })
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    if last > 0 {
+        parts.push(format!(
+            "{last} older lines on this subject are not shown: call recall with words of what you look for."
+        ));
+    }
     Ok(parts.join("\n"))
 }
 

@@ -5,6 +5,7 @@ use std::sync::Arc;
 use rusqlite::types::{Assign, FromSql, FromSqlResult, ToSql, ValueRef};
 
 use crate::clock::Moment;
+use crate::memory::words::spelled;
 
 macro_rules! id {
     ($name:ident) => {
@@ -39,6 +40,15 @@ pub(crate) const ME: &str = "me";
 pub(crate) const TEAM: &str = "team";
 pub(crate) const WEB: &str = "web";
 pub(crate) const IMPORT: &str = "import";
+// The two subjects that mean something, however they are written. What stands below "me" is as private.
+pub(crate) fn reserved(subject: &str) -> Option<&'static str> {
+    match spelled(subject).split('/').next() {
+        Some(ME) => Some(ME),
+        Some(TEAM) if !subject.contains('/') => Some(TEAM),
+        _ => None,
+    }
+}
+
 // What a line says once something ended on a page and nothing took its place.
 pub(crate) const ENDED: &str = "no longer true";
 

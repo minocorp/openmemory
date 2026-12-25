@@ -9,7 +9,9 @@ use anyhow::Context;
 
 use crate::access::people;
 use crate::app::App;
-use crate::memory::{ChangeId, IMPORT, LineId, Memory, NewLine, Viewer, one_line, secret_in};
+use crate::memory::{
+    ChangeId, IMPORT, LineId, Memory, NewLine, PATH, Viewer, one_line, secret_in, shortened,
+};
 use crate::told::plural;
 
 pub(crate) use facts::{FACTS, Fact, Facts};
@@ -109,9 +111,10 @@ pub(crate) fn bring(
 ) -> Result<Brought, BringError> {
     memory.write(viewer, IMPORT, |writing| {
         let view = writing.view().clone();
+        // Also one that was forgotten, or restoring it would bring back a second version.
         let before: HashMap<&str, LineId> = view
-            .holding()
-            .filter(|line| line.is_note())
+            .said()
+            .filter(|line| line.is_note() && !line.is_past())
             .map(|line| (line.subject.as_str(), line.id))
             .collect();
         let mut out = Brought::default();
@@ -127,9 +130,10 @@ pub(crate) fn bring(
             if files > IMPORT_FILES || bytes > IMPORT_BYTES {
                 return Err(BringError::TooMuch);
             }
-            let path = clean_path(&path);
+            let whole = clean_path(&path);
+            let path = shortened(whole.clone(), PATH);
             let known = facts.pages.contains(&path) || !taken.insert(path.clone());
-            if known || !is_note_name(&path) || !view.may_write(&path) {
+            if known || !is_note_name(&whole) || !view.may_write(&path) {
                 continue;
             }
             // What "Download everything" writes for the lines on "me".
@@ -146,7 +150,7 @@ pub(crate) fn bring(
                 continue;
             }
             let old = before.get(path.as_str()).and_then(|&id| view.get(id));
-            if let Some(old) = old
+            if let Some(old) = old.filter(|old| old.is_now())
                 && writing.text(old)? == body
             {
                 out.unchanged += 1;

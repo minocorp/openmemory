@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use crate::agent::item::Item;
 use crate::agent::say::flat;
-use crate::memory::{Line, LineId, ME, NewLine, State, View, Writing, spelled};
+use crate::memory::{Line, LineId, ME, NewLine, State, View, Writing, reserved, spelled};
 
 pub(super) const REFUSED: &str = "NOT SAVED";
 const AT_ONCE: usize = 200;
@@ -37,20 +37,25 @@ pub(super) fn remember(
             "{REFUSED}: at most {AT_ONCE} lines in one call. Send them in several."
         ));
     }
+    let newest = writing.view().said().next_back().map(|line| line.id);
     let answers = items
         .iter()
-        .map(|item| save(writing, &Item::read(item)))
+        .map(|item| save(writing, &Item::read(item), newest))
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(answers.join("\n"))
 }
 
-fn save(writing: &mut Writing<'_>, item: &Item) -> rusqlite::Result<String> {
+fn save(
+    writing: &mut Writing<'_>,
+    item: &Item,
+    newest_before: Option<LineId>,
+) -> rusqlite::Result<String> {
     if let Some(refused) = item.refused() {
         return Ok(refused);
     }
     let view = writing.view().clone();
-    let ending = match named(&view, &item.replaces) {
-        Ok(ending) => ending,
+    let Named { ending, standing } = match named(&view, &item.replaces, newest_before) {
+        Ok(named) => named,
         Err(missing) => {
             return Ok(format!(
                 "{REFUSED} ({}): there is no line #{missing} to replace.",
@@ -61,7 +66,7 @@ fn save(writing: &mut Writing<'_>, item: &Item) -> rusqlite::Result<String> {
     // What ends a private line stays private, and leaves shared ones alone.
     let (private, shared): (Vec<&Line>, Vec<&Line>) =
         ending.into_iter().partition(|line| line.is_private());
-    let (mut ending, untouched) = if private.is_empty() && spelled(&item.subject) != ME {
+    let (mut ending, untouched) = if private.is_empty() && reserved(&item.subject) != Some(ME) {
         (shared, private)
     } else {
         (private, shared)
@@ -117,6 +122,22 @@ fn save(writing: &mut Writing<'_>, item: &Item) -> rusqlite::Result<String> {
             listed(untouched.iter().map(|line| line.id))
         );
     }
+    for line in standing {
+        if line.is_note() {
+            let _ = write!(
+                out,
+                "\n #{} is a note from a file and stays as it is; this line outranks it.",
+                line.id
+            );
+        } else {
+            let _ = write!(
+                out,
+                "\n #{0} took the place of a line you named and still holds: \"{1}\". If this changes it, send this line again with replaces: [{0}].",
+                line.id,
+                flat(&line.text, 100)
+            );
+        }
+    }
     let namesakes = writing.view().holding().filter(|line| {
         line.id != id && line.subject == subject && spelled(&line.label) == spelled(&item.label)
     });
@@ -144,24 +165,37 @@ fn listed(ids: impl Iterator<Item = LineId>) -> String {
     ids.join(", ")
 }
 
-// A line that was replaced since means what took its place. A file stays as it was brought in.
-fn named<'a>(view: &'a View, replaces: &[LineId]) -> Result<Vec<&'a Line>, LineId> {
-    let mut out: Vec<&Line> = Vec::new();
+#[derive(Default)]
+struct Named<'a> {
+    ending: Vec<&'a Line>,
+    // Named too, but not to be ended by this.
+    standing: Vec<&'a Line>,
+}
+
+// A line that was replaced since means what took its place, unless the same call did that: then
+// one line is being split in several. A file stays as it was brought in.
+fn named<'a>(
+    view: &'a View,
+    replaces: &[LineId],
+    newest_before: Option<LineId>,
+) -> Result<Named<'a>, LineId> {
+    let mut out = Named::default();
     for &id in replaces {
         let old = view
             .get(id)
             .filter(|line| line.state != State::Removed)
             .ok_or(id)?;
-        let later = if old.is_now() {
-            vec![old]
-        } else {
-            let mut later = view.successors(old);
-            later.retain(|line| view.carries_on(line));
-            later
-        };
-        for line in later {
-            if !line.is_note() && out.iter().all(|known| known.id != line.id) {
-                out.push(line);
+        let later = view.successors(old);
+        let split = later.iter().any(|line| Some(line.id) > newest_before);
+        for line in if split { vec![old] } else { later } {
+            let ends = split || line.id == old.id || view.carries_on(line);
+            let list = if ends && !line.is_note() {
+                &mut out.ending
+            } else {
+                &mut out.standing
+            };
+            if list.iter().all(|known| known.id != line.id) {
+                list.push(line);
             }
         }
     }
@@ -174,10 +208,10 @@ fn subject(view: &View, written: &str, ending: &[&Line]) -> String {
     {
         return first.subject.clone();
     }
-    let asked = spelled(written);
-    if asked == ME {
-        return ME.to_owned();
+    if let Some(reserved) = reserved(written) {
+        return reserved.to_owned();
     }
+    let asked = spelled(written);
     view.lines()
         .find(|line| !line.is_note() && spelled(&line.subject) == asked)
         .map_or_else(|| written.to_owned(), |line| line.subject.clone())

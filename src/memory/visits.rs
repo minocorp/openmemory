@@ -18,7 +18,9 @@ pub(super) fn last_visit(db: &Connection, person: PersonId) -> rusqlite::Result<
 
 pub(super) fn visit(db: &Connection, person: PersonId) -> rusqlite::Result<Option<Moment>> {
     let now = Moment::now();
+    // A visit in the future was on a clock that has been put right since.
     let (at, before) = seen(db, person)?;
+    let (at, before) = (at.filter(|at| *at <= now), before.filter(|at| *at <= now));
     let before = match at {
         Some(at) if now.since(at) > SignedDuration::from_mins(30) => Some(at),
         _ => before,

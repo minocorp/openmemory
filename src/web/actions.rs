@@ -8,7 +8,7 @@ use crate::app::App;
 use crate::failure::Failure;
 use crate::memory::{
     Attached, ChangeId, ENDED, Line, LineId, ME, NewLine, TEAM, Turn, WEB, Writing, composed,
-    secret_in, spelled,
+    reserved, secret_in, spelled,
 };
 use crate::web::pieces::link;
 use crate::web::unsaved::{signed_out, unsaved};
@@ -202,7 +202,7 @@ pub(super) async fn rename(
         let from = form.subject;
         let to = typed(&form.to).replace('\n', " ");
         let to = to.trim_matches('/');
-        if to.is_empty() || spelled(to) == ME || matches!(from.as_str(), ME | TEAM) {
+        if to.is_empty() || reserved(to) == Some(ME) || matches!(from.as_str(), ME | TEAM) {
             return Ok(Redirect::to(&link(&from)));
         }
         // A name that is there already, written another way, is that subject.

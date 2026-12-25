@@ -13,6 +13,8 @@ use crate::memory::view::{View, Viewer};
 use crate::memory::words::{one_line, shortened};
 
 pub(crate) const NAME: usize = 200;
+// The whole path of a file.
+pub(crate) const PATH: usize = 1000;
 
 #[derive(Debug)]
 pub(crate) struct Writing<'tx> {
@@ -160,7 +162,12 @@ impl<'tx> Writing<'tx> {
         let change = self.change()?;
         for &line in lines {
             self.tx
-                .prepare_cached("UPDATE line SET forgotten_by = ?1 WHERE id = ?2")?
+                .prepare_cached(
+                    "UPDATE line SET forgotten_by = ?1
+                     WHERE id = ?2 AND NOT EXISTS (
+                       SELECT 1 FROM change
+                       WHERE change.id = line.forgotten_by AND change.undone_at IS NULL)",
+                )?
                 .execute(params![change, line])?;
         }
         self.refresh()
@@ -170,13 +177,21 @@ impl<'tx> Writing<'tx> {
         for &line in lines {
             erase(self.tx, line)?;
         }
+        // A name leaves with the last line on it.
+        self.tx.execute(
+            "DELETE FROM connection_subject WHERE NOT EXISTS (
+               SELECT 1 FROM line
+               WHERE line.subject = connection_subject.subject
+                  OR substr(line.subject, 1, length(connection_subject.subject) + 1)
+                     = connection_subject.subject || '/')",
+            [],
+        )?;
         self.erased = true;
         self.refresh()
     }
 
-    // A file keeps its whole path.
     fn longest_subject(&self) -> usize {
-        if self.agent == IMPORT { 5 * NAME } else { NAME }
+        if self.agent == IMPORT { PATH } else { NAME }
     }
 
     pub(crate) fn rename(&mut self, from: &str, to: &str) -> rusqlite::Result<()> {
@@ -193,6 +208,16 @@ impl<'tx> Writing<'tx> {
                 .prepare_cached("UPDATE line SET subject = ?1 WHERE id = ?2")?
                 .execute(params![to, line])?;
             index::add(self.tx, line)?;
+        }
+        // Whoever was limited to the old name follows it, but not into what stood there before.
+        if self.view.said().any(|line| line.subject == to) {
+            self.tx
+                .prepare_cached("DELETE FROM connection_subject WHERE subject = ?1")?
+                .execute([from])?;
+        } else {
+            self.tx
+                .prepare_cached("UPDATE connection_subject SET subject = ?2 WHERE subject = ?1")?
+                .execute(params![from, to])?;
         }
         self.refresh()
     }
