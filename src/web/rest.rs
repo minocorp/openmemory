@@ -82,6 +82,12 @@ impl<'a> Rest<'a> {
 
     pub(super) fn in_full(&self, screen: &Screen<'_>, news: &News<'_>) -> Markup {
         let changed: HashSet<LineId> = news.changed.iter().map(|line| line.id).collect();
+        let last_save = news
+            .changed
+            .iter()
+            .chain(&news.fresh)
+            .map(|line| line.change)
+            .max();
         let row = |line: &Line, place: Place| {
             let lead = match place {
                 Place::Subject => html! { b { (label_of(line)) } },
@@ -90,7 +96,7 @@ impl<'a> Rest<'a> {
                 }
             };
             let was = changed.contains(&line.id);
-            let undo = if was {
+            let undo = if was || Some(line.change) == last_save {
                 undo_of(news, line)
             } else {
                 Markup::default()

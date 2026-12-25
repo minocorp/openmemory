@@ -97,7 +97,7 @@ fn save(writing: &mut Writing<'_>, item: &Item) -> rusqlite::Result<String> {
             text: &item.text,
             why: Some(&item.why),
             unfinished: item.unfinished,
-            file: None,
+            ..NewLine::default()
         };
         let olds: Vec<LineId> = ending.iter().map(|line| line.id).collect();
         ("Saved", writing.add(&line, &olds)?)

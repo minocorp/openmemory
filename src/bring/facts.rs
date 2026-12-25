@@ -98,7 +98,7 @@ impl Facts {
                     agent: shortened(one_line(&fact.agent), NAME),
                     at: fact.at.parse().map_or(now, |at: Moment| at.min(now)),
                 }),
-                file: None,
+                ..NewLine::default()
             };
             writing.bring(&line, None)?;
             out.facts += 1;
