@@ -27,11 +27,11 @@ async fn erasing_my_undone_change_keeps_a_colleagues_value() -> Outcome {
         .await?[0];
     mino.post("/undo", &[("change", &change_of(&memory, new)?)])
         .await?;
-    assert!(mino.get("/s?name=Acme").await?.says("1 true now"));
+    assert!(mino.get("/s?name=Acme").await?.says("1 fact"));
     mino.post("/erase", &[("subject", "Acme")]).await?;
     let page = mino.get("/s?name=Acme").await?.body();
     assert!(
-        page.contains("1 true now"),
+        page.contains("1 fact"),
         "ada's fee no longer holds after mino erased his own lines"
     );
     Ok(())
@@ -52,7 +52,7 @@ async fn undoing_an_older_save_does_not_bring_an_outdated_value_back() -> Outcom
     mino.post("/undo", &[("change", &change_of(&memory, both[0])?)])
         .await?;
     let page = mino.get("/s?name=Acme").await?.body();
-    let two = page.contains("2 true now");
+    let two = page.contains("2 facts");
     assert!(!two, "38 EUR holds again beside 44 EUR");
     Ok(())
 }
@@ -140,7 +140,7 @@ async fn a_number_sent_as_a_float_still_replaces() -> Outcome {
     mino.says(json!([{"subject": "Acme", "label": "fee now", "text": "480,000 KRW", "replaces": [float]}]))
         .await?;
     assert!(
-        mino.get("/s?name=Acme").await?.says("1 true now"),
+        mino.get("/s?name=Acme").await?.says("1 fact"),
         "the float was dropped without a word"
     );
     Ok(())
@@ -205,7 +205,7 @@ async fn a_reader_never_sees_a_value_missing_while_it_is_being_replaced() -> Out
         let mut missing = 0;
         while !done.get() {
             let page = mino.get("/s?name=Acme").await?.body();
-            if !page.contains("1 true now") {
+            if !page.contains("1 fact") {
                 missing += 1;
             }
         }

@@ -1,5 +1,4 @@
 // The rest of what home cuts short.
-use std::collections::HashSet;
 
 use axum::extract::{Query, State};
 use axum::response::Html;
@@ -10,8 +9,8 @@ use crate::access::browsers::Visitor;
 use crate::app::App;
 use crate::clock::Moment;
 use crate::failure::Failure;
+use crate::memory::ENDED;
 use crate::memory::Line;
-use crate::memory::{ENDED, ME, TEAM};
 use crate::told::title;
 use crate::web::home::{by_subject, changed_rows, group, name, new_rows};
 use crate::web::long::Paged;
@@ -63,16 +62,11 @@ pub(super) async fn all(
         } else {
             ("Everything", "/all")
         };
-        let things: HashSet<&str> = lines
-            .iter()
-            .map(|line| line.subject.as_str())
-            .filter(|&subject| !matches!(subject, ME | TEAM))
-            .collect();
         let content = html! {
             h1 { (heading) }
             p.dim {
                 @if asked.files { (lines.len()) " from files" }
-                @else { (counted(lines.len(), things.len())) }
+                @else { (counted(lines.iter().copied())) }
             }
             @if asked.files {
                 ul.record {

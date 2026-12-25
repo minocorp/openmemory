@@ -164,7 +164,7 @@ async fn search_finds_what_holds_and_keeps_old_values_behind_one_tap() -> Outcom
     ]))
     .await?;
     let found = mino.get("/?q=rate").await?;
-    assert!(found.says("1 true now") && found.says("44 euros"));
+    assert!(found.says("1 fact") && found.says("44 euros"));
     assert!(found.says("1 no longer true") && found.says("38 euros"));
     assert!(found.says("<mark>rate</mark>"));
     assert!(mino.get("/?q=zebra").await?.says("Nothing about “zebra”"));

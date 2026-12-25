@@ -54,17 +54,17 @@ impl<'a> Rest<'a> {
         rest
     }
 
+    // What has not changed since the last visit, a tap away from all of it.
     pub(super) fn counted(&self) -> String {
-        let things: HashSet<&str> = self
-            .work
-            .iter()
-            .chain(&self.facts)
-            .map(|line| line.subject.as_str())
-            .collect();
-        counted(self.total, things.len())
+        counted(
+            self.rules
+                .iter()
+                .chain(&self.work)
+                .chain(&self.facts)
+                .copied(),
+        )
     }
 
-    // What has not changed since the last visit, a tap away from all of it.
     pub(super) fn show(&self, screen: &Screen<'_>, news: &News<'_>) -> Markup {
         let row = |line: &Line, place: Place| {
             let lead = match place {
@@ -186,11 +186,13 @@ enum Place {
     Unfinished,
 }
 
-pub(super) fn counted(facts: usize, things: usize) -> String {
-    let facts = plural(facts, "fact");
-    if things == 0 {
-        facts
-    } else {
-        format!("{facts} about {}", plural(things, "thing"))
-    }
+// How much there is, by the names that stand on the page.
+pub(super) fn counted<'a>(lines: impl Iterator<Item = &'a Line>) -> String {
+    let subjects: Vec<&str> = lines.map(|line| line.subject.as_str()).collect();
+    let things: HashSet<&&str> = subjects.iter().collect();
+    format!(
+        "{} about {}",
+        plural(subjects.len(), "fact"),
+        plural(things.len(), "thing")
+    )
 }

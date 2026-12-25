@@ -170,7 +170,7 @@ async fn wrong_input_changes_nothing() -> Outcome {
         .upload("/import", &[Part::File("zip", "a.zip", b"plain")])
         .await?;
     assert_eq!(not_a_zip.status, StatusCode::BAD_REQUEST);
-    assert!(mino.get("/s?name=Acme").await?.says("1 true now"));
+    assert!(mino.get("/s?name=Acme").await?.says("1 fact"));
     Ok(())
 }
 
