@@ -95,6 +95,8 @@ In the data folder:
 | `memory.db` (and `-wal`, `-shm`) | everything: lines, files, people, sign-ins |
 | `openmemory.env` | settings, if you wrote any |
 | `copies/` | the daily copies |
+| `tokens/`, `claude/` | what connects the agents of this computer: their tokens and the Claude Code plugin |
+| `memory-before-restore-<time>.db` | what a restore set aside |
 | `openmemory.log` | the log of the program that `openmemory setup` installed on a Mac; on Linux it is `journalctl --user -u openmemory` |
 
 ## Development
@@ -108,7 +110,7 @@ cargo deny check
 docker build -t openmemory:dev . && scripts/smoke.sh openmemory:dev
 ```
 
-`rust-toolchain.toml` pins the compiler. Tests in `tests/` start the built program on ports of their own, with an in-memory S3, and leave nothing behind.
+`rust-toolchain.toml` pins the compiler. Tests in `tests/` call the server in their own process or start the built program on ports of its own, with an in-memory S3, and leave nothing behind.
 
 ## Release
 

@@ -18,20 +18,20 @@ cargo deny check
 
 - One crate. A module per domain, `src/<domain>.rs` with its parts in `src/<domain>/`, no `mod.rs`, no `utils`, `models` or `handlers`.
 - One main concept per file, named after it. A file that passes 300 lines is split.
-- `src/main.rs` reads the command line and nothing else. `src/lib.rs` declares modules and exports what `main.rs` and the tests need.
+- `src/main.rs` reads the command line, sets up the process and nothing else. `src/lib.rs` declares modules and exports what `main.rs` and the tests need.
 - Everything is private until another module needs it, then `pub(crate)`.
 
 ## Boundaries
 
-- Lines leave the store only through a `View`, which knows who is asking. No handler, tool or command queries the `line` table itself.
-- A module that owns a table is the only one with SQL for it.
-- What agents read and what people read are data: they stand together in `src/agent/` and `src/web/`, not in the store.
+- Lines leave the store only through a `View`, which knows who is asking. No handler, tool or command reads a line from the database itself.
+- SQL for the memory's tables stands in `src/memory/`, SQL for signing in stands in `src/access/`, and both read `person`. Outside them only copying and restoring, and a count of the lines, reach into the database.
+- What agents read and what people read are data: they stand together in `src/agent/`, `src/web/` and `src/access/pages/`, not in the store.
 - Handlers extract, call one function, and turn the result into a page or an answer.
 
 ## Code
 
 - Names are full words. A test is named after the behaviour it proves: `forgetting_takes_the_history_along`.
-- Every identifier and every secret has a type of its own. A secret prints as `[redacted]` and is stored as a hash.
+- Lines, saves, people and every secret have a type of their own. A secret prints as `[redacted]` and is stored as a hash.
 - Illegal states cannot be written down: enums over flags, `Option` only for something that may be missing.
 - Turn input into a typed value where it arrives; code behind that does not check again.
 - Errors are typed with `thiserror` and lowercase, without the text of their cause. `anyhow` is for commands and startup. An error is logged or returned, never both.
