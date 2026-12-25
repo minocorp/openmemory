@@ -7,8 +7,8 @@ use jiff::SignedDuration;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
 
-use crate::access::oauth::issue::{Issued, issue, key, verifies};
-use crate::access::oauth::{Code, resource, stored};
+use crate::access::oauth::issue::{Issued, issue, refresh_key, verifies};
+use crate::access::oauth::{Code, registered, resource};
 use crate::access::secret::Secret;
 use crate::app::App;
 use crate::clock::Moment;
@@ -80,7 +80,7 @@ impl From<Code> for Refusal {
 
 fn grant(db: &Connection, request: &TokenRequest) -> Result<Issued, Refusal> {
     let client = request.client_id.as_deref().ok_or(Code::InvalidRequest)?;
-    stored(db, client)?.ok_or(Code::InvalidClient)?;
+    registered(db, client)?.ok_or(Code::InvalidClient)?;
     match request.grant_type.as_deref() {
         Some("authorization_code") => exchange(db, client, request),
         Some("refresh_token") => refresh(db, client, request),
@@ -190,7 +190,7 @@ fn refresh(db: &Connection, client: &str, request: &TokenRequest) -> Result<Issu
         "UPDATE refresh_token SET used_at = ?1 WHERE hash = ?2 AND used_at IS NULL",
         params![Moment::now(), token.hash()],
     )?;
-    let next = token.successor(&key(db, row.connection)?);
+    let next = token.successor(&refresh_key(db, row.connection)?);
     Ok(issue(db, row.connection, &next)?)
 }
 
@@ -201,7 +201,7 @@ pub(crate) async fn revoke(
     let known = app
         .run(move |app| {
             app.db().write(|tx| {
-                if stored(tx, &request.client_id)?.is_none() {
+                if registered(tx, &request.client_id)?.is_none() {
                     return Ok::<_, rusqlite::Error>(false);
                 }
                 // RFC 7009 2.2: unknown tokens and tokens of others answer 200 as well.

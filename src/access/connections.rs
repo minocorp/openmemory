@@ -29,7 +29,10 @@ pub(crate) struct Listed {
 }
 
 // One agent on one machine has one fixed token, so connecting again does not pile up.
-pub(crate) fn renew(db: &Connection, new: &NewConnection<'_>) -> rusqlite::Result<Secret> {
+pub(crate) fn issue_fixed_token(
+    db: &Connection,
+    new: &NewConnection<'_>,
+) -> rusqlite::Result<Secret> {
     let old: Vec<i64> = db
         .prepare_cached(
             "SELECT id FROM connection
@@ -90,6 +93,12 @@ fn insert(
     Ok(())
 }
 
+pub(crate) struct Found {
+    id: i64,
+    stale: bool,
+    caller: Caller,
+}
+
 pub(crate) fn caller(db: &Connection, token: &Secret) -> rusqlite::Result<Option<Found>> {
     let found = db
         .prepare_cached(
@@ -133,12 +142,6 @@ pub(crate) fn agents_of(db: &Connection, person: PersonId) -> rusqlite::Result<V
     )?
     .query_map([person], |row| row.get(0))?
     .collect()
-}
-
-pub(crate) struct Found {
-    id: i64,
-    stale: bool,
-    caller: Caller,
 }
 
 fn limits_of(db: &Connection, id: i64) -> rusqlite::Result<Option<Vec<String>>> {

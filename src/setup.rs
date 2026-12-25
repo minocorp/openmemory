@@ -158,7 +158,10 @@ fn token_for(
         agent: agent.name(),
         place: &machine::name(),
     };
-    Ok(Some(app.db().write(|tx| connections::renew(tx, &new))?))
+    Ok(Some(
+        app.db()
+            .write(|tx| connections::issue_fixed_token(tx, &new))?,
+    ))
 }
 
 // Takes the port that is free and writes it down, so that the service finds the same one.

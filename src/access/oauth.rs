@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use crate::app::App;
 use crate::failure::Failure;
 
-pub(crate) use clients::{Client, resolve, stored};
+pub(crate) use clients::{Client, registered, resolve};
 pub(crate) use fetch::Fetcher;
 pub(crate) use issue::issue_code;
 

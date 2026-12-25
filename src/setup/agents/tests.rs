@@ -36,7 +36,7 @@ async fn the_hook_line_gets_the_memory_and_says_so_when_it_cannot() {
                 agent: "Codex",
                 place: "here",
             };
-            connections::renew(tx, &new)
+            connections::issue_fixed_token(tx, &new)
         })
         .unwrap();
     let token_file = folder.path().join("a token");

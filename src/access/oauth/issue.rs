@@ -50,7 +50,7 @@ pub(crate) fn issue_code(
     Ok(code)
 }
 
-pub(super) fn key(db: &Connection, connection: i64) -> rusqlite::Result<String> {
+pub(super) fn refresh_key(db: &Connection, connection: i64) -> rusqlite::Result<String> {
     db.execute(
         "UPDATE connection SET refresh_key = ?1 WHERE id = ?2 AND refresh_key IS NULL",
         params![Secret::new().expose(), connection],
