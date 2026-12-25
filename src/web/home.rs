@@ -71,7 +71,7 @@ fn home(mut screen: Screen<'_>, done: Option<ChangeId>) -> Result<Html<String>, 
                         span.jump { " · " a href="#rest" { (rest.total) " unchanged" } }
                     }
                 }
-                (different(&screen, &news))
+                (different(&screen, &news, &rest))
                 (rest.show(&screen, &news))
             } @else {
                 h1 { "What your agents know" }
@@ -196,7 +196,7 @@ pub(super) fn undo_of(news: &News<'_>, line: &Line) -> Markup {
 }
 
 // What replaced something stands apart from what was only added.
-fn different(screen: &Screen<'_>, news: &News<'_>) -> Markup {
+fn different(screen: &Screen<'_>, news: &News<'_>, rest: &Rest<'_>) -> Markup {
     let changes = |lines: &[&Line]| changed_rows(screen, news, lines);
     let added = |lines: &[&Line]| new_rows(screen, news, lines);
     html! {
@@ -208,7 +208,7 @@ fn different(screen: &Screen<'_>, news: &News<'_>) -> Markup {
         @if !news.fresh.is_empty() || !news.brought.is_empty() {
             h2.added { "New" }
             (some_then_more(&news.fresh, NEW.0, NEW.1, added, rest_of_changes))
-            (brought(screen, news))
+            @if !news.brought.is_empty() { (rest.files(screen, news)) }
         }
     }
 }
@@ -235,27 +235,6 @@ pub(super) fn new_rows(screen: &Screen<'_>, news: &News<'_>, lines: &[&Line]) ->
 // The subject of a line, which opens it, and its label.
 fn named(line: &Line) -> Markup {
     html! { (name(&line.subject)) " " span.label { (label_of(line)) } }
-}
-
-pub(super) fn brought(screen: &Screen<'_>, news: &News<'_>) -> Markup {
-    html! {
-        div.fresh {
-            @for &(change, files) in news.brought.iter().take(5) {
-                div.fact {
-                    div.head {
-                        div.lead { b { "From files" } }
-                        div.by {
-                            span { (date(change.at)) }
-                            @if screen.view.may_turn(change.id) {
-                                (undo_button(change.id, "Undo", "the files brought in"))
-                            }
-                        }
-                    }
-                    div.body { p { (plural(files, "file")) " brought in" } }
-                }
-            }
-        }
-    }
 }
 
 fn rest_of_changes(more: usize) -> Markup {

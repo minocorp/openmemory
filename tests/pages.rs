@@ -1,7 +1,7 @@
 mod common;
 
 use axum::http::StatusCode;
-use common::{Memory, Outcome, Part};
+use common::{Memory, Outcome, Part, zip_of};
 use serde_json::json;
 
 #[tokio::test]
@@ -370,5 +370,36 @@ async fn what_is_about_you_is_called_so() -> Outcome {
     let home = memory.mino.get("/").await?;
     assert!(home.says(">About you</a>"), "{}", home.body());
     assert!(!home.says("How you want things done"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn files_stand_once_on_the_home_page() -> Outcome {
+    let memory = Memory::new()?;
+    let mino = &memory.mino;
+    mino.told("Acme", "fee", "1").await?;
+    let zip = zip_of(&[("a.md", "one"), ("b.md", "two")])?;
+    mino.upload("/import", &[Part::File("zip", "n.zip", &zip)])
+        .await?;
+    let first = mino.get("/").await?;
+    assert_eq!(
+        first.body().matches(">From files<").count(),
+        1,
+        "{}",
+        first.body()
+    );
+    visited(&memory)?;
+    let more = zip_of(&[("c.md", "three")])?;
+    mino.upload("/import", &[Part::File("zip", "n.zip", &more)])
+        .await?;
+    let later = mino.get("/").await?;
+    assert_eq!(
+        later.body().matches(">From files<").count(),
+        1,
+        "{}",
+        later.body()
+    );
+    assert!(later.says("1 file brought in"));
+    assert!(later.says("3 files in all"));
     Ok(())
 }
