@@ -49,7 +49,7 @@ async fn setup_on(machine: &Machine, keeper: Keeper, config: Config) -> anyhow::
     let config = if kept_by_hand {
         config
     } else {
-        settle(machine, config).await?
+        settle_address(machine, config).await?
     };
     let app = App::open(config)?;
     let owner = app
@@ -70,7 +70,7 @@ async fn setup_on(machine: &Machine, keeper: Keeper, config: Config) -> anyhow::
 
     let found = Agent::found(machine);
     let outcome = agents::connect(machine, &found, &format!("http://{address}"), |agent| {
-        token(&app, machine, owner, agent)
+        token_for(&app, machine, owner, agent)
     });
 
     let url = app.config().public_url.origin().to_owned();
@@ -85,7 +85,7 @@ async fn setup_on(machine: &Machine, keeper: Keeper, config: Config) -> anyhow::
         Keeper::Nobody => println!("{BY_HAND}"),
     }
     outcome.report_connected();
-    if let left @ [_, ..] = outcome.left() {
+    if let left @ [_, ..] = outcome.disconnected_on_page() {
         let command = machine.typed();
         println!(
             "Disconnected on the page and left that way: {}. To connect again, run `{command} remove`, then `{command} setup`.",
@@ -111,7 +111,7 @@ fn remove_from(machine: &Machine, keeper: Keeper, config: &Config) -> anyhow::Re
     let address =
         remote::elsewhere(machine)?.unwrap_or_else(|| format!("http://{}", local(config.listen)));
     // While this machine's own service still answers.
-    let untold = agents::disconnect_from(machine, &address);
+    let untold = agents::disconnect_on_server(machine, &address);
     let served = keeper.installed(machine);
     keeper.remove(machine)?;
     let outcome = agents::disconnect(machine);
@@ -138,7 +138,7 @@ fn remove_from(machine: &Machine, keeper: Keeper, config: &Config) -> anyhow::Re
 }
 
 // A connection that still works is kept, so that setting up again cuts nobody off.
-fn token(
+fn token_for(
     app: &App,
     machine: &Machine,
     owner: PersonId,
@@ -162,7 +162,7 @@ fn token(
 }
 
 // Takes the port that is free and writes it down, so that the service finds the same one.
-async fn settle(machine: &Machine, config: Config) -> anyhow::Result<Config> {
+async fn settle_address(machine: &Machine, config: Config) -> anyhow::Result<Config> {
     let found = service::free_address(config.listen).await?;
     if found == config.listen && found.to_string() == config::LISTEN {
         return Ok(config);

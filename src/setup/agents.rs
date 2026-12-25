@@ -111,9 +111,8 @@ pub(super) fn held_token(machine: &Machine, agent: Agent) -> anyhow::Result<Opti
 #[derive(Debug, Default)]
 pub(super) struct Outcome {
     done: Vec<&'static str>,
-    // Disconnected on the page.
-    left: Vec<&'static str>,
-    untrusted: bool,
+    disconnected_on_page: Vec<&'static str>,
+    hooks_to_trust: bool,
     failed: Vec<String>,
 }
 
@@ -125,11 +124,11 @@ impl Outcome {
     pub(super) fn report_connected(&self) {
         let Self {
             done,
-            left,
-            untrusted,
+            disconnected_on_page,
+            hooks_to_trust,
             failed,
         } = self;
-        if done.is_empty() && left.is_empty() && failed.is_empty() {
+        if done.is_empty() && disconnected_on_page.is_empty() && failed.is_empty() {
             println!(
                 "No agent found on this machine. Install one, then run `openmemory setup` again."
             );
@@ -139,12 +138,13 @@ impl Outcome {
         for failure in failed {
             println!("Not connected: {failure}");
         }
-        if *untrusted {
+        if *hooks_to_trust {
             println!("Left to do: in Codex, run /hooks and trust the two openmemory hooks.");
         }
     }
-    pub(super) fn left(&self) -> &[&'static str] {
-        &self.left
+
+    pub(super) fn disconnected_on_page(&self) -> &[&'static str] {
+        &self.disconnected_on_page
     }
 
     pub(super) fn report_removed(&self) {
@@ -184,9 +184,9 @@ pub(super) fn connect(
         match connect() {
             Ok(Some(untrusted)) => {
                 outcome.done.push(agent.name());
-                outcome.untrusted |= untrusted;
+                outcome.hooks_to_trust |= untrusted;
             }
-            Ok(None) => outcome.left.push(agent.name()),
+            Ok(None) => outcome.disconnected_on_page.push(agent.name()),
             Err(error) => outcome.failed.push(format!("{}: {error:#}", agent.name())),
         }
     }
@@ -194,7 +194,7 @@ pub(super) fn connect(
 }
 
 // Has the server forget each agent here, and names those it could not be told about.
-pub(super) fn disconnect_from(machine: &Machine, address: &str) -> Vec<&'static str> {
+pub(super) fn disconnect_on_server(machine: &Machine, address: &str) -> Vec<&'static str> {
     let url = format!("{address}/connect");
     Agent::all()
         .filter(|agent| {
