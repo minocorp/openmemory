@@ -25,7 +25,7 @@ async fn a_line_is_corrected_ended_and_its_subject_renamed() -> Outcome {
             ],
         )
         .await?;
-    assert_eq!(fixed.location, "/s?name=Acme");
+    assert!(fixed.location.starts_with("/s?name=Acme&saved="));
     let record = mino.get("/s?name=Acme").await?;
     assert!(record.says("480,000 KRW\nplus tax"));
     assert!(record.says("You, on this page"));
@@ -230,7 +230,14 @@ async fn what_somebody_typed_is_never_lost() -> Outcome {
     assert_eq!(again.location, "/s?name=Acme", "a form sent twice is done");
 
     let late = [("id", &*id), ("text", "1 KRW"), ("why", "")];
-    assert!(mino.post("/fix", &late).await?.says("You wrote: 1 KRW"));
+    let late = mino.post("/fix", &late).await?;
+    assert!(late.says("while you were writing") && late.says("\n1 KRW</textarea>"));
+    let secret = [
+        ("id", &*(fee + 1).to_string()),
+        ("text", "password: x9!abcd, 5 seats"),
+        ("why", ""),
+    ];
+    assert!(mino.post("/fix", &secret).await?.says("5 seats</textarea>"));
     memory.database()?.execute("DELETE FROM browser", [])?;
     let out = mino.post("/fix", &fix).await?;
     assert!(out.says("signed out") && out.says("480,000 KRW") && out.says("a new year"));

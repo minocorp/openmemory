@@ -10,7 +10,9 @@ use crate::memory::{
     Attached, ChangeId, ENDED, Line, LineId, ME, NewLine, TEAM, Turn, WEB, Writing, composed,
     one_line, reserved, secret_in, spelled,
 };
+use crate::told::title;
 use crate::web::pieces::link;
+use crate::web::record::Refused;
 use crate::web::unsaved::{signed_out, unsaved};
 use crate::web::{Screen, record, screen};
 
@@ -56,6 +58,12 @@ pub(super) fn write<T>(
     screen.app.memory().write(&screen.viewer, WEB, work)
 }
 
+// The page of a subject, which says there that something was saved.
+pub(super) fn saved_at(subject: &str, change: Option<ChangeId>) -> String {
+    let page = link(subject);
+    change.map_or_else(|| page.clone(), |change| format!("{page}&saved={change}"))
+}
+
 // The line a form was about, as long as it still holds.
 fn standing(writing: &Writing<'_>, id: LineId) -> Option<Line> {
     writing
@@ -94,16 +102,23 @@ pub(super) async fn fix(
         };
         if let Some(secret) = secret_in(&format!("{}: {text}\n{why}", line.label)) {
             let problem = format!("Not saved: this looks like {secret}.");
-            return Ok(record::refused(&screen, &line.subject, &problem)?.into_response());
+            let refused = Refused {
+                problem: &problem,
+                change: Some(id),
+                label: &line.label,
+                text: &text,
+                why: &why,
+            };
+            return Ok(record::refused(&screen, &line.subject, &refused)?.into_response());
         }
-        let still_there = write(&screen, |writing| {
+        let (still_there, change) = write(&screen, |writing| {
             let Some(old) = standing(writing, id) else {
                 // The same form sent twice has done its work the first time.
                 let now = writing.view().successors(line);
-                return Ok(now.iter().any(|line| line.text == text));
+                return Ok((now.iter().any(|line| line.text == text), None));
             };
             if text.is_empty() || (text == old.text && why == old.why.as_deref().unwrap_or("")) {
-                return Ok(true);
+                return Ok((true, None));
             }
             let new = NewLine {
                 subject: &old.subject,
@@ -119,16 +134,30 @@ pub(super) async fn fix(
             } else {
                 writing.correct(&new, id)?;
             }
-            Ok(true)
+            Ok((true, writing.made()))
         })?;
         if !still_there {
+            let label = &line.label;
+            let Some(&later) = screen.view.successors(line).first() else {
+                let problem = format!("“{label}” ended while you were writing.");
+                let onward = (&*link(&line.subject), title(&line.subject));
+                let page = unsaved(&problem, &[&text, &why], onward);
+                return Ok((StatusCode::CONFLICT, page).into_response());
+            };
             let problem = format!(
-                "Not saved: “{}” changed while you were writing. You wrote: {text}",
-                line.label
+                "Not saved: “{label}” became “{}” while you were writing. What you wrote is still here.",
+                later.text
             );
-            return Ok(record::refused(&screen, &line.subject, &problem)?.into_response());
+            let refused = Refused {
+                problem: &problem,
+                change: Some(later.id),
+                label: &later.label,
+                text: &text,
+                why: &why,
+            };
+            return Ok(record::refused(&screen, &later.subject, &refused)?.into_response());
         }
-        Ok(Redirect::to(&link(&line.subject)).into_response())
+        Ok(Redirect::to(&saved_at(&line.subject, change)).into_response())
     })
     .await
 }
@@ -145,7 +174,7 @@ pub(super) async fn end(
     Form(form): Form<End>,
 ) -> Result<Redirect, Failure> {
     screen(app, visitor, move |screen| {
-        let subject = write(&screen, |writing| {
+        let ended = write(&screen, |writing| {
             let (subject, label, olds) = match (form.id, &form.subject) {
                 (Some(id), _) => {
                     let Some(line) = writing.view().get(LineId(id)).cloned() else {
@@ -178,11 +207,13 @@ pub(super) async fn end(
                 };
                 writing.add(&ending, &olds)?;
             }
-            Ok(Some(subject))
+            Ok(Some((subject, writing.made())))
         })?;
-        Ok(Redirect::to(
-            &subject.map_or_else(|| "/".to_owned(), |subject| link(&subject)),
-        ))
+        let page = ended.map_or_else(
+            || "/".to_owned(),
+            |(subject, change)| saved_at(&subject, change),
+        );
+        Ok(Redirect::to(&page))
     })
     .await
 }

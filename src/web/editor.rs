@@ -8,6 +8,7 @@ use crate::told::date;
 use crate::web::Screen;
 use crate::web::long::fold;
 use crate::web::pieces::{cut, encoded, file_link, link};
+use crate::web::record::Refused;
 
 const NOTE_SHOWN: usize = 20_000;
 
@@ -19,16 +20,20 @@ pub(super) fn erase_link(screen: &Screen<'_>, line: &Line) -> Markup {
     }
 }
 
-pub(super) fn editor(screen: &Screen<'_>, line: &Line) -> Markup {
+pub(super) fn editor(screen: &Screen<'_>, line: &Line, refused: Option<&Refused<'_>>) -> Markup {
     let own = line.person == screen.view.person();
+    let (text, why) = refused.map_or_else(
+        || (&*line.text, line.why.as_deref().unwrap_or_default()),
+        |refused| (refused.text, refused.why),
+    );
     let gone = copies::last_one_gone();
     html! {
         div.editor id={ "l" (line.id) } {
                 b { (crate::told::capitalized(&line.label)) }
                 form method="post" action="/fix" {
                     input type="hidden" name="id" value=(line.id);
-                    label { "What is true" textarea name="text" required autofocus { "\n" (line.text) } }
-                    label { "Why" textarea name="why" { "\n" (line.why.as_deref().unwrap_or_default()) } }
+                    label { "What is true" textarea name="text" required autofocus { "\n" (text) } }
+                    label { "Why" textarea name="why" { "\n" (why) } }
                     div.choice {
                         span { button.primary { "Save correction" } }
                         small { "It was saved wrong." }
@@ -100,8 +105,9 @@ pub(super) fn tools(
     said: &[&Line],
     noted: bool,
     holding: usize,
-    open: bool,
+    refused: Option<&Refused<'_>>,
 ) -> Markup {
+    let (label, text) = refused.map_or(("", ""), |refused| (refused.label, refused.text));
     let renames = !matches!(subject, ME | TEAM) && !noted && !said.is_empty();
     let own = screen
         .view
@@ -109,12 +115,12 @@ pub(super) fn tools(
         .any(|line| line.subject == subject && line.person == screen.view.person());
     html! {
         div.tools {
-            details open[open] {
+            details open[refused.is_some()] {
                 summary { "Add a line or a file" }
                 form.add method="post" action="/add" enctype="multipart/form-data" {
                     input type="hidden" name="subject" value=(subject);
-                    label { "What it is about" input name="label" placeholder="contract"; }
-                    label { "What is true" textarea name="text" placeholder="Signed on 3 March, runs for a year" {} }
+                    label { "What it is about" input name="label" value=(label) placeholder="contract"; }
+                    label { "What is true" textarea name="text" placeholder="Signed on 3 March, runs for a year" { "\n" (text) } }
                     label { "A file to keep with it" input type="file" name="file"; }
                     button.primary { "Add" }
                 }

@@ -11,8 +11,9 @@ use crate::access::browsers::Visitor;
 use crate::app::App;
 use crate::failure::Failure;
 use crate::memory::{Attached, NewLine, composed, secret_in};
-use crate::web::actions::{typed, write};
+use crate::web::actions::{saved_at, typed, write};
 use crate::web::pieces::link;
+use crate::web::record::Refused;
 use crate::web::unsaved::signed_out;
 use crate::web::upload::{BROKEN, on_disk};
 use crate::web::{Screen, record, screen};
@@ -108,9 +109,18 @@ fn save(
     if subject.is_empty() {
         return Err(Failure::Refused("a line needs a subject"));
     }
+    let refused = |problem: &str| {
+        let refused = Refused {
+            problem,
+            change: None,
+            label: &label,
+            text: &text,
+            why: "",
+        };
+        Ok(record::refused(screen, &subject, &refused)?.into_response())
+    };
     if label.is_empty() || text.is_empty() {
-        let problem = "Nothing added: say what it is, or choose a file.";
-        return Ok(record::refused(screen, &subject, problem)?.into_response());
+        return refused("Nothing added: say what it is about and what is true, or choose a file.");
     }
     let mut secret = secret_in(&format!("{label}: {text}"));
     if secret.is_none()
@@ -119,8 +129,7 @@ fn save(
         secret = secret_in_file(content)?;
     }
     if let Some(secret) = secret {
-        let problem = format!("Not added: this looks like {secret}.");
-        return Ok(record::refused(screen, &subject, &problem)?.into_response());
+        return refused(&format!("Not added: this looks like {secret}."));
     }
     // The same form sent twice adds one line.
     let there = screen.view.holding().any(|line| {
@@ -129,7 +138,7 @@ fn save(
     if there {
         return Ok(Redirect::to(&link(&subject)).into_response());
     }
-    write(screen, |writing| {
+    let change = write(screen, |writing| {
         let new = NewLine {
             subject: &subject,
             label: &label,
@@ -139,9 +148,10 @@ fn save(
                 .map(|(name, content, _)| Attached::Upload { name, content }),
             ..NewLine::default()
         };
-        writing.add(&new, &[]).map(drop)
+        writing.add(&new, &[])?;
+        Ok(writing.made())
     })?;
-    Ok(Redirect::to(&link(&subject)).into_response())
+    Ok(Redirect::to(&saved_at(&subject, change)).into_response())
 }
 
 pub(super) fn add_route() -> MethodRouter<App> {
