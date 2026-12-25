@@ -61,7 +61,7 @@ pub(crate) fn authorize(
 pub(crate) fn forget_unfinished(db: &Connection) -> rusqlite::Result<()> {
     db.execute(
         "DELETE FROM connection
-         WHERE client IS NOT NULL AND removed_at IS NULL
+         WHERE client IS NOT NULL
            AND id NOT IN (SELECT connection FROM refresh_token WHERE expires_at > ?1)
            AND id NOT IN (SELECT connection FROM code WHERE expires_at > ?1 AND used_at IS NULL)",
         [Moment::now()],
@@ -218,20 +218,18 @@ pub(crate) fn limit(
     Ok(true)
 }
 
+// A chat app is gone with all it signs in with. A fixed token is remembered, and refused.
 pub(crate) fn disconnect(db: &Connection, person: PersonId, id: i64) -> rusqlite::Result<bool> {
-    let gone = db.execute(
+    let app = db.execute(
+        "DELETE FROM connection WHERE id = ?1 AND person = ?2 AND client IS NOT NULL",
+        params![id, person],
+    )?;
+    let machine = db.execute(
         "UPDATE connection SET removed_at = ?3
          WHERE id = ?1 AND person = ?2 AND removed_at IS NULL",
         params![id, person, Moment::now()],
     )?;
-    if gone == 0 {
-        return Ok(false);
-    }
-    // What a chat app signs in with goes; a fixed token is only remembered, and refused.
-    for table in ["code", "refresh_token", "access_token"] {
-        db.execute(&format!("DELETE FROM {table} WHERE connection = ?1"), [id])?;
-    }
-    Ok(true)
+    Ok(app + machine > 0)
 }
 
 // The machine that holds a fixed token takes its own connection away.
