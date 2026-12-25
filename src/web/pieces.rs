@@ -3,12 +3,13 @@ use maud::{Html, html};
 use regex::{Regex, RegexBuilder};
 use url::form_urlencoded::byte_serialize;
 
-use crate::memory::{ChangeId, IMPORT, Line, State, Turn, View, WEB};
+use crate::memory::{ChangeId, ENDED, IMPORT, Line, State, Turn, View, WEB};
 use crate::told::{capitalized, date, title, told, value};
 
 const LONG_TEXT: usize = 2000;
 pub(super) const LONG_BRIEF: usize = 600;
 const WAS: usize = 200;
+const PROSE: usize = 120;
 
 pub(super) fn encoded(text: &str) -> String {
     byte_serialize(text.as_bytes()).collect()
@@ -131,56 +132,69 @@ impl Marks {
     }
 }
 
-// One line of memory in full: its label and value, then who said it and what can be done.
+// Since when a line no longer holds, for one that does not.
+pub(super) fn fate(view: &View, line: &Line) -> Option<String> {
+    match line.state {
+        State::Over => view
+            .enders(line)
+            .last()
+            .map(|by| format!("Until {}", date(by.at))),
+        State::Wrong => Some("Saved wrong".to_owned()),
+        State::Now | State::Removed => None,
+    }
+}
+
+// One entry of a subject: its label, what it says, who said it and what can be done.
 pub(super) struct Row<'a> {
     pub(super) line: &'a Line,
     pub(super) lead: String,
     pub(super) text: &'a str,
     pub(super) marks: &'a Marks,
     pub(super) under: Html,
+    pub(super) source: String,
+    pub(super) history: Html,
     pub(super) actions: Html,
 }
 
 impl<'a> Row<'a> {
-    pub(super) fn of(line: &'a Line, marks: &'a Marks) -> Self {
+    pub(super) fn of(view: &View, line: &'a Line, marks: &'a Marks) -> Self {
+        let told = told(view, line, "You");
+        let source = match fate(view, line) {
+            Some(fate) => format!("{fate} · {told}"),
+            None => told,
+        };
         Self {
             line,
             lead: label_of(line),
             text: value(line),
             marks,
             under: Html::default(),
+            source,
+            history: Html::default(),
             actions: change_link(line, None),
         }
     }
 
-    pub(super) fn show(self, view: &View) -> Html {
+    pub(super) fn show(self) -> Html {
         let line = self.line;
-        let fate = match line.state {
-            State::Over => view
-                .enders(line)
-                .last()
-                .map(|by| format!("Until {}", date(by.at))),
-            State::Wrong => Some("Saved wrong".to_owned()),
-            State::Now | State::Removed => None,
-        };
         let (start, long) = cut(self.text, LONG_TEXT);
+        let dim = line.is_past() || line.text == ENDED;
+        // A value of a few words is read at a glance; a paragraph is set as text.
+        let prose = self.text.chars().nth(PROSE).is_some();
         html! {
-            li.row.past[line.is_past()] id={ "l" (line.id) } {
-                div {
-                    p { b { (self.marks.show(&self.lead)) } " " (self.marks.show(start)) @if long { "…" } }
+            div.item.past[dim].prose[prose] id={ "l" (line.id) } {
+                dt { (self.marks.show(&self.lead)) }
+                dd.what {
+                    p.value { (self.marks.show(start)) @if long { "…" } }
                     @if long {
-                        details { summary { "Show all of it" } p { (self.text) } }
+                        details { summary { "Show all of it" } p.value { (self.text) } }
                     }
                     (file_link(line))
                     (self.under)
+                    p.source { (self.source) }
+                    (self.history)
                 }
-                div.by {
-                    span {
-                        @if let Some(fate) = fate { (fate) " · " }
-                        (told(view, line, "You"))
-                    }
-                    (self.actions)
-                }
+                dd.act { (self.actions) }
             }
         }
     }

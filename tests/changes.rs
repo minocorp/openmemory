@@ -29,7 +29,7 @@ async fn a_line_is_corrected_ended_and_its_subject_renamed() -> Outcome {
     let record = mino.get("/s?name=Acme").await?;
     assert!(record.says("480,000 KRW\nplus tax"));
     assert!(record.says("You, on this page"));
-    assert!(record.says("1 earlier value") && record.says("450,000 KRW"));
+    assert!(record.says("1 earlier value, saved wrong") && record.says("450,000 KRW"));
 
     mino.post("/end", &[("subject", "Acme")]).await?;
     let record = mino.get("/s?name=Acme").await?;

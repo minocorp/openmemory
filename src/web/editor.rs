@@ -23,8 +23,7 @@ pub(super) fn editor(screen: &Screen<'_>, line: &Line) -> Markup {
     let own = line.person == screen.view.person();
     let gone = copies::last_one_gone();
     html! {
-        li {
-            div.editor id={ "l" (line.id) } {
+        div.editor id={ "l" (line.id) } {
                 b { (crate::told::capitalized(&line.label)) }
                 form method="post" action="/fix" {
                     input type="hidden" name="id" value=(line.id);
@@ -53,7 +52,6 @@ pub(super) fn editor(screen: &Screen<'_>, line: &Line) -> Markup {
                     }
                 }
                 div.choice { span { a.button href=(link(&line.subject)) { "Cancel" } } }
-            }
         }
     }
 }
@@ -84,10 +82,12 @@ pub(super) fn files(screen: &Screen<'_>, notes: &[&Line]) -> Result<Markup, Fail
     Ok(html! {
         @for section in &out { (section) }
         (fold(older.len(), if older.len() == 1 { "earlier version of the file" } else { "earlier versions of the file" }, false, &html! {
-            @for &line in older {
-                li.row {
-                    div { p { a href={ "/file?id=" (line.id) } download { "Brought in " (date(line.at)) } } (file_link(line)) }
-                    div.by { (erase_link(screen, line)) }
+            ul {
+                @for &line in older {
+                    li.row {
+                        div { p { a href={ "/file?id=" (line.id) } download { "Brought in " (date(line.at)) } } (file_link(line)) }
+                        div.by { (erase_link(screen, line)) }
+                    }
                 }
             }
         }))
