@@ -47,12 +47,7 @@ async fn home_shows_old_and_new_and_one_save_can_be_undone() -> Outcome {
     let mino = &memory.mino;
     let old = mino.told("Acme", "monthly fee", "450,000 KRW").await?;
     mino.told("Cedar", "day", "Fridays").await?;
-    let database = memory.database()?;
-    database.execute("UPDATE change SET at = '2026-01-01T00:00:00Z'", [])?;
-    database.execute(
-        "UPDATE person SET seen_at = '2026-01-02T00:00:00Z', seen_before = '2026-01-02T00:00:00Z'",
-        [],
-    )?;
+    visited(&memory)?;
     mino.says(json!([
         {"subject": "Acme", "label": "monthly fee", "text": "600,000 KRW", "replaces": [old]},
     ]))
