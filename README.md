@@ -53,7 +53,7 @@ OPENMEMORY_PUBLIC_URL=https://memory.example.com
 
 - **Another machine.** On the page under Access, "Add a machine" gives one command to paste there. It connects that machine's agents and installs no program. To take them away again, make a new command and end it with `sh -s -- --remove`.
 - **Claude, ChatGPT and other chat apps.** Add `https://memory.example.com/mcp` as a connector and approve it in the browser.
-- **Other people.** Invite them from the page. Each signs in with a passkey. Everything except `me` is shared, with names, and a connection can be limited to the subjects you tick.
+- **Other people.** Invite them from the page. Each signs in with a passkey. Everything except `me` is shared, with names, and a connection can be limited to the subjects you tick. Whoever runs the server can read its files, and so also what the others keep under `me`.
 
 ## Where your memory is
 

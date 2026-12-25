@@ -17,7 +17,7 @@ Environment variables, or `NAME=value` lines in `openmemory.env` in the data fol
 
 ## A server
 
-Chat apps, passkeys and other people need openmemory at an HTTPS address. It speaks plain HTTP, so something in front of it does TLS. Passkeys are bound to the domain: choose it once.
+Chat apps, passkeys and other people need openmemory at an HTTPS address. It speaks plain HTTP, so something in front of it does TLS. Passkeys are bound to the domain: choose it once. Whoever runs the server can read its files, and so also what other people keep under `me`.
 
 Put [`compose.yml`](../compose.yml) in a folder with an `openmemory.env` beside it:
 
