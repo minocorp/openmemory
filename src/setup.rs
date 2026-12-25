@@ -79,7 +79,7 @@ pub async fn setup(config: Config) -> anyhow::Result<()> {
     println!("Your memory is in {}.", machine.data.display());
     hint_path(&machine);
     if keeper != Keeper::Nobody || kept_by_hand {
-        crate::open_page(&app)?;
+        crate::open_page(&app).await?;
     }
     Ok(())
 }

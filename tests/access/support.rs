@@ -271,8 +271,8 @@ impl Browser<'_> {
         let reply = self
             .server
             .post_json(
-                &format!("/connect/{code}"),
-                &json!({"place": place, "agents": [agent]}),
+                "/connect",
+                &json!({"code": code, "place": place, "agents": [agent]}),
             )
             .await;
         reply.body["tokens"][agent]

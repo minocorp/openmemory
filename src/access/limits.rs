@@ -13,38 +13,6 @@ use crate::app::App;
 
 const MOST_ADDRESSES: usize = 10_000;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Proxy {
-    network: IpAddr,
-    prefix: u32,
-}
-
-impl Proxy {
-    pub(crate) fn parse(text: &str) -> Option<Self> {
-        let (address, prefix) = text
-            .split_once('/')
-            .map_or((text, None), |(a, p)| (a, Some(p)));
-        let network = address.parse::<IpAddr>().ok()?.to_canonical();
-        let longest = if network.is_ipv4() { 32 } else { 128 };
-        let prefix = prefix.map_or(Some(longest), |prefix| prefix.parse().ok())?;
-        (prefix <= longest).then_some(Self { network, prefix })
-    }
-
-    fn contains(&self, address: IpAddr) -> bool {
-        match (self.network, address.to_canonical()) {
-            (IpAddr::V4(network), IpAddr::V4(address)) => {
-                let mask = u32::MAX.checked_shl(32 - self.prefix).unwrap_or(0);
-                u32::from(network) & mask == u32::from(address) & mask
-            }
-            (IpAddr::V6(network), IpAddr::V6(address)) => {
-                let mask = u128::MAX.checked_shl(128 - self.prefix).unwrap_or(0);
-                u128::from(network) & mask == u128::from(address) & mask
-            }
-            (IpAddr::V4(_), IpAddr::V6(_)) | (IpAddr::V6(_), IpAddr::V4(_)) => false,
-        }
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Door {
     SignIn,
@@ -60,7 +28,7 @@ impl Door {
             "/oauth/token" | "/oauth/revoke" => Some(Self::Token),
             "/oauth/register" => Some(Self::Registration),
             "/oauth/authorize" => Some(Self::Grant),
-            _ if path.starts_with("/connect/") => Some(Self::Grant),
+            _ if path.starts_with("/connect") => Some(Self::Grant),
             _ if path.starts_with("/sign-in") || path.starts_with("/link/") => Some(Self::SignIn),
             _ => None,
         }
@@ -77,14 +45,15 @@ impl Door {
 
 #[derive(Debug)]
 pub(crate) struct Limits {
-    proxies: Vec<Proxy>,
+    behind_proxy: bool,
     full_again: Mutex<HashMap<(Door, IpAddr), Instant>>,
 }
 
 impl Limits {
-    pub(crate) fn new(proxies: Vec<Proxy>) -> Self {
+    // An https address means that something in front of this program does the TLS.
+    pub(crate) fn new(behind_proxy: bool) -> Self {
         Self {
-            proxies,
+            behind_proxy,
             full_again: Mutex::default(),
         }
     }
@@ -111,11 +80,16 @@ impl Limits {
         Ok(())
     }
 
+    // Such a proxy is on this machine or on a network of its own.
     fn is_trusted(&self, address: IpAddr) -> bool {
-        self.proxies.iter().any(|proxy| proxy.contains(address))
+        self.behind_proxy
+            && match address.to_canonical() {
+                IpAddr::V4(v4) => v4.is_loopback() || v4.is_private(),
+                IpAddr::V6(v6) => v6.is_loopback() || v6.is_unique_local(),
+            }
     }
 
-    // Behind trusted proxies the client is the last entry of X-Forwarded-For that is not one of them.
+    // Behind proxies the client is the last entry of X-Forwarded-For that is not one of them.
     fn client(&self, peer: IpAddr, headers: &HeaderMap) -> IpAddr {
         let mut address = peer;
         if self.is_trusted(peer) {
@@ -180,7 +154,7 @@ mod tests {
 
     #[test]
     fn a_burst_is_let_in_and_then_one_at_a_time() {
-        let limits = Limits::new(Vec::new());
+        let limits = Limits::new(false);
         let now = Instant::now();
         let from = ip("203.0.113.1");
         for _ in 0..10 {
@@ -197,25 +171,24 @@ mod tests {
     }
 
     #[test]
-    fn only_a_trusted_proxy_may_name_the_client() {
-        let limits = Limits::new(vec![Proxy::parse("10.0.0.0/8").unwrap()]);
+    fn only_a_proxy_in_front_of_an_https_address_may_name_the_client() {
         let headers = forwarded("198.51.100.7, 203.0.113.9, 10.0.0.2");
-        assert_eq!(limits.client(ip("10.0.0.1"), &headers), ip("203.0.113.9"));
-        assert_eq!(limits.client(ip("192.0.2.1"), &headers), ip("192.0.2.1"));
+        let behind = Limits::new(true);
+        for proxy in ["127.0.0.1", "::1", "10.0.0.1", "172.31.0.1", "fd00::1"] {
+            assert_eq!(
+                behind.client(ip(proxy), &headers),
+                ip("203.0.113.9"),
+                "{proxy}"
+            );
+        }
+        assert_eq!(behind.client(ip("192.0.2.1"), &headers), ip("192.0.2.1"));
         assert_eq!(
-            limits.client(ip("2001:db8:1:2:3:4:5:6"), &HeaderMap::new()),
+            Limits::new(false).client(ip("127.0.0.1"), &headers),
+            ip("127.0.0.1")
+        );
+        assert_eq!(
+            behind.client(ip("2001:db8:1:2:3:4:5:6"), &HeaderMap::new()),
             ip("2001:db8:1:2::")
         );
-    }
-
-    #[test]
-    fn proxies_are_addresses_or_ranges() {
-        assert!(Proxy::parse("172.16.0.0/12").is_some_and(
-            |proxy| proxy.contains(ip("172.31.0.1")) && !proxy.contains(ip("172.32.0.1"))
-        ));
-        assert!(Proxy::parse("::1").is_some());
-        for wrong in ["nope", "10.0.0.0/33", "10.0.0.0/x"] {
-            assert_eq!(Proxy::parse(wrong), None, "{wrong}");
-        }
     }
 }

@@ -29,7 +29,13 @@ pub(crate) fn connect_script(origin: &str, code: &str) -> String {
         .replace("@CODE@", &code)
 }
 
-pub fn connect(config: Config, address: &str, code: &str) -> anyhow::Result<()> {
+pub fn connect(config: Config, address: &str) -> anyhow::Result<()> {
+    // Others on the machine can read a command line, so the code comes on standard input.
+    let code = std::io::read_to_string(std::io::stdin()).context("read the code")?;
+    let code = code.trim();
+    if code.is_empty() {
+        bail!("give the code on standard input, as the script from the page does");
+    }
     let machine = Machine::here(config.data)?;
     let Some(address) = PublicUrl::parse(address) else {
         bail!("the address must start with https://");
@@ -61,12 +67,12 @@ fn ask(
     place: &str,
     agents: &[&str],
 ) -> anyhow::Result<HashMap<String, String>> {
-    let body = json!({"place": place, "agents": agents}).to_string();
+    let body = json!({"code": code, "place": place, "agents": agents}).to_string();
     let mut curl = Command::new("curl")
         .args(["-sSf", "--max-time", "30", "--data-binary", "@-"])
         .args(["-H", "Content-Type: application/json", "-H"])
         .arg(format!("Origin: {}", address.origin()))
-        .arg(address.join(&format!("/connect/{code}")))
+        .arg(address.join("/connect"))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -95,7 +101,9 @@ mod tests {
     #[test]
     fn the_script_carries_the_address_and_only_a_harmless_code() {
         let script = connect_script("https://memory.example.com", "ab-1_'; rm -rf /");
-        assert!(script.contains("connect 'https://memory.example.com' 'ab-1_rm-rf'"));
+        assert!(script.contains(
+            "printf '%s' 'ab-1_rm-rf' | \"$tmp/openmemory\" connect 'https://memory.example.com'"
+        ));
         assert!(!script.contains('@'));
     }
 }

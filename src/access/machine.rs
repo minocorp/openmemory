@@ -4,7 +4,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::json;
@@ -22,23 +22,30 @@ const DEAD: &str = "#!/bin/sh\necho 'This command was used already or is older t
 
 #[derive(Debug, Deserialize)]
 struct Connect {
+    code: String,
     place: String,
     agents: Vec<String>,
 }
 
 pub(crate) fn router() -> Router<App> {
-    Router::new().route("/connect/{code}", get(script).post(connect))
+    Router::new()
+        .route("/connect", post(connect))
+        .route("/connect/{code}", get(script))
 }
 
+// The pasted code stood on a command line, so the download uses it up and the script gets another.
 async fn script(State(app): State<App>, Path(code): Path<String>) -> Result<Response, Failure> {
     let script = app
         .run(move |app| {
-            let found = links::find(&app.db().read(), &Secret::given(&code))?;
             let origin = app.config().public_url.origin();
-            // Only a code made here reaches the script, so nothing else can get into it.
-            Ok::<_, rusqlite::Error>(match found {
-                Some(Purpose::Machine(_)) => setup::connect_script(origin, &code),
-                _ => DEAD.to_owned(),
+            app.db().write(|tx| {
+                let code = Secret::given(&code);
+                let Some(Purpose::Machine(person)) = links::find(tx, &code)? else {
+                    return Ok::<_, rusqlite::Error>(DEAD.to_owned());
+                };
+                links::take(tx, &code)?;
+                let next = links::make(tx, Purpose::Machine(person))?;
+                Ok(setup::connect_script(origin, next.expose()))
             })
         })
         .await?;
@@ -47,7 +54,6 @@ async fn script(State(app): State<App>, Path(code): Path<String>) -> Result<Resp
 
 async fn connect(
     State(app): State<App>,
-    Path(code): Path<String>,
     Json(request): Json<Connect>,
 ) -> Result<Response, Failure> {
     let place = clean_name(&request.place).ok_or(Failure::Refused(
@@ -63,7 +69,8 @@ async fn connect(
     let tokens = app
         .run(move |app| {
             app.db().write(|tx| {
-                let Some(Purpose::Machine(person)) = links::take(tx, &Secret::given(&code))? else {
+                let code = Secret::given(&request.code);
+                let Some(Purpose::Machine(person)) = links::take(tx, &code)? else {
                     return Ok::<_, rusqlite::Error>(None);
                 };
                 let mut tokens = BTreeMap::new();

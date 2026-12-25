@@ -5,15 +5,14 @@ pub(crate) mod limits;
 pub(crate) mod links;
 mod machine;
 pub(crate) mod oauth;
+mod open;
 mod pages;
 mod passkeys;
 pub(crate) mod people;
 pub(crate) mod secret;
 
-use std::io::Write;
-use std::process::Command;
+pub use open::{open_page, sign_in_link};
 
-use anyhow::Context;
 use axum::Router;
 use rusqlite::Connection;
 
@@ -32,7 +31,7 @@ impl Access {
         Self {
             passkeys: passkeys::Passkeys::new(&config.public_url),
             fetcher: oauth::Fetcher::default(),
-            limits: limits::Limits::new(config.trusted_proxies.clone()),
+            limits: limits::Limits::new(config.public_url.is_https()),
         }
     }
 }
@@ -60,36 +59,4 @@ pub(crate) fn first_link(config: &Config, db: &Connection) -> rusqlite::Result<O
     }
     let token = links::make(db, links::Purpose::Owner)?;
     Ok(Some(links::url(config, &token)))
-}
-
-pub fn sign_in_link(app: &App) -> anyhow::Result<String> {
-    let token = app
-        .db()
-        .write(|tx| {
-            let purpose = people::owner(tx)?.map_or(links::Purpose::Owner, links::Purpose::SignIn);
-            links::make(tx, purpose)
-        })
-        .context("make a link")?;
-    Ok(links::url(app.config(), &token))
-}
-
-pub fn open_page(app: &App) -> anyhow::Result<()> {
-    let link = sign_in_link(app)?;
-    if !opens_in_a_browser(&link) {
-        writeln!(std::io::stdout(), "Open this link in your browser:\n{link}")?;
-    }
-    Ok(())
-}
-
-fn opens_in_a_browser(link: &str) -> bool {
-    let set = |name: &str| std::env::var_os(name).is_some_and(|value| !value.is_empty());
-    let mac = cfg!(target_os = "macos");
-    // A browser started over SSH shows on a screen the person is not looking at.
-    if set("SSH_CONNECTION") || !(mac || set("DISPLAY") || set("WAYLAND_DISPLAY")) {
-        return false;
-    }
-    Command::new(if mac { "open" } else { "xdg-open" })
-        .arg(link)
-        .status()
-        .is_ok_and(|status| status.success())
 }

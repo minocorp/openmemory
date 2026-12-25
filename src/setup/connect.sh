@@ -35,5 +35,6 @@ tar -xzf "$tmp/$asset" -C "$tmp" openmemory
 if [ "${1:-}" = --remove ]; then
   "$tmp/openmemory" remove
 else
-  "$tmp/openmemory" connect '@ADDRESS@' '@CODE@'
+  # printf is part of the shell, so the code is on no command line of its own.
+  printf '%s' '@CODE@' | "$tmp/openmemory" connect '@ADDRESS@'
 fi

@@ -172,24 +172,25 @@ async fn a_new_link_gives_a_new_passkey() {
 }
 
 #[tokio::test]
-async fn a_machine_code_works_once_and_looking_at_it_does_not_use_it() {
+async fn downloading_the_script_uses_the_pasted_code_up() {
     let server = server(PUBLIC);
     let owner = server.owner().await;
-    let code = owner.machine_code().await;
-    for _ in 0..2 {
-        let script = server.get(&format!("/connect/{code}")).await;
-        assert_eq!(script.status, StatusCode::OK);
-        assert!(script.text.starts_with("#!/bin/sh"));
-        assert!(!script.text.contains("used already"));
-    }
-    let body = json!({"place": "laptop", "agents": ["Claude Code", "Codex"]});
-    let first = server.post_json(&format!("/connect/{code}"), &body).await;
+    let pasted = owner.machine_code().await;
+    let script = server.get(&format!("/connect/{pasted}")).await;
+    assert_eq!(script.status, StatusCode::OK);
+    assert!(script.text.starts_with("#!/bin/sh"));
+    let again = server.get(&format!("/connect/{pasted}")).await;
+    assert!(again.text.contains("used already"));
+    let body =
+        |code: &str| json!({"code": code, "place": "laptop", "agents": ["Claude Code", "Codex"]});
+    let old = server.post_json("/connect", &body(&pasted)).await;
+    assert_eq!(old.status, StatusCode::NOT_FOUND);
+    let code = between(&script.text, "printf '%s' '", "' |");
+    let first = server.post_json("/connect", &body(&code)).await;
     assert_eq!(first.status, StatusCode::OK, "{}", first.text);
     assert!(first.body["tokens"]["Codex"].is_string());
-    let second = server.post_json(&format!("/connect/{code}"), &body).await;
+    let second = server.post_json("/connect", &body(&code)).await;
     assert_eq!(second.status, StatusCode::NOT_FOUND);
-    let script = server.get(&format!("/connect/{code}")).await;
-    assert!(script.text.contains("used already"));
     let odd = server.get("/connect/%27%3Brm%20-rf%20~%27").await;
     assert!(!odd.text.contains("rm -rf"));
 }

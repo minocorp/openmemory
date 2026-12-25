@@ -11,7 +11,6 @@ Environment variables, or `NAME=value` lines in `openmemory.env` in the data fol
 | `OPENMEMORY_DATA` | Data folder. Only as a variable | `~/.openmemory`; `/data` in the image |
 | `OPENMEMORY_LISTEN` | Address and port | `127.0.0.1:6366`; `0.0.0.0:6366` in the image |
 | `OPENMEMORY_PUBLIC_URL` | The address people and agents use: `https://...`, or `http://localhost:...` | `http://localhost:6366` |
-| `OPENMEMORY_TRUSTED_PROXIES` | Proxies whose `X-Forwarded-For` is believed | none |
 | `OPENMEMORY_COPIES` | A second place for copies: the full path of a folder, or `s3://bucket/prefix` | none |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_ENDPOINT_URL`, ... | How to reach the bucket. `AWS_ALLOW_HTTP=true` for an endpoint without TLS | |
 | `TZ` | Time zone of the dates, like `Asia/Seoul` | the machine's; UTC in the image |
@@ -49,6 +48,8 @@ tailscale serve --bg 6366
 ```
 
 and `OPENMEMORY_PUBLIC_URL=https://<machine>.<tailnet>.ts.net`.
+
+Once the public address is `https`, openmemory believes `X-Forwarded-For` from this machine and from private networks, which is where such a proxy stands, so that its limits on signing in count each client by itself.
 
 `GET /healthz` answers `ok`, and adds a sentence when copies have been failing for two days. `openmemory health` asks it, for a machine without a shell or `curl`.
 

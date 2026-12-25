@@ -25,7 +25,7 @@ enum Command {
     #[command(about = "Keep the memory on this machine and connect its agents")]
     Setup,
     #[command(about = "Connect this machine's agents to a memory on another one")]
-    Connect { address: String, code: String },
+    Connect { address: String },
     #[command(about = "Take the service and every agent's entry away; the memory stays")]
     Remove,
     #[command(about = "Bring in the Markdown and text files of a folder or a zip file")]
@@ -68,11 +68,11 @@ async fn main() -> anyhow::Result<()> {
             openmemory::serve(App::open(config)?).await
         }
         Command::Setup => openmemory::setup(config).await,
-        Command::Connect { address, code } => openmemory::connect(config, &address, &code),
+        Command::Connect { address } => openmemory::connect(config, &address),
         Command::Remove => openmemory::remove(config),
         Command::Import { path } => openmemory::import(&App::open(config)?, &path),
         Command::Export { file } => openmemory::export(&App::open(config)?, &file),
-        Command::Open { print: false } => openmemory::open_page(&App::open(config)?),
+        Command::Open { print: false } => openmemory::open_page(&App::open(config)?).await,
         Command::Open { print: true } => {
             let link = openmemory::sign_in_link(&App::open(config)?)?;
             writeln!(std::io::stdout(), "{link}")?;
