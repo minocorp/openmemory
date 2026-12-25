@@ -103,15 +103,28 @@ async fn setup_on(machine: &Machine, keeper: Keeper, config: Config) -> anyhow::
 }
 
 pub fn remove(config: Config) -> anyhow::Result<()> {
-    let machine = Machine::here(config.data)?;
-    let keeper = Keeper::here();
-    let served = keeper.installed(&machine);
-    keeper.remove(&machine)?;
-    let outcome = agents::disconnect(&machine);
+    let machine = Machine::here(config.data.clone())?;
+    remove_from(&machine, Keeper::here(), &config)
+}
+
+fn remove_from(machine: &Machine, keeper: Keeper, config: &Config) -> anyhow::Result<()> {
+    let address =
+        remote::elsewhere(machine)?.unwrap_or_else(|| format!("http://{}", local(config.listen)));
+    // While this machine's own service still answers.
+    let untold = agents::disconnect_from(machine, &address);
+    let served = keeper.installed(machine);
+    keeper.remove(machine)?;
+    let outcome = agents::disconnect(machine);
     if served {
         println!("The service is stopped and removed.");
     }
     outcome.report_removed();
+    if !untold.is_empty() {
+        println!(
+            "The memory at {address} could not be reached: disconnect {} on its Access page.",
+            untold.join(", ")
+        );
+    }
     let memory = machine.data.join("memory.db");
     if memory.exists() {
         println!("Your memory is still here, untouched: {}", memory.display());

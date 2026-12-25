@@ -83,3 +83,29 @@ async fn an_agent_disconnected_on_the_page_stays_disconnected() {
     assert_eq!(working, 0);
     assert_eq!(text(&entry), before);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn removing_takes_the_connections_off_the_server_too() {
+    let home = Home::new();
+    home.set_up().await;
+    let config = Config::in_folder(&home.machine.data).unwrap();
+    let listener = tokio::net::TcpListener::bind(config.listen).await.unwrap();
+    let app = App::open(config.clone()).unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, crate::router(app)).await });
+    let machine = home.machine.clone();
+    tokio::task::spawn_blocking(move || remove_from(&machine, Keeper::Nobody, &config))
+        .await
+        .unwrap()
+        .unwrap();
+    server.abort();
+    let database = rusqlite::Connection::open(home.machine.data.join("memory.db")).unwrap();
+    let working: i64 = database
+        .query_row(
+            "SELECT count(*) FROM connection WHERE removed_at IS NULL",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(working, 0);
+    assert!(!text(&home.path(".cursor/mcp.json")).contains("openmemory"));
+}

@@ -1,7 +1,7 @@
 use axum::extract::FromRequestParts;
 use axum::http::header::{AUTHORIZATION, WWW_AUTHENTICATE};
 use axum::http::request::Parts;
-use axum::http::{HeaderValue, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use jiff::SignedDuration;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -234,6 +234,15 @@ pub(crate) fn disconnect(db: &Connection, person: PersonId, id: i64) -> rusqlite
     Ok(true)
 }
 
+// The machine that holds a fixed token takes its own connection away.
+pub(crate) fn disconnect_holder(db: &Connection, token: &Secret) -> rusqlite::Result<()> {
+    db.execute(
+        "UPDATE connection SET removed_at = ?2 WHERE token_hash = ?1 AND removed_at IS NULL",
+        params![token.hash(), Moment::now()],
+    )?;
+    Ok(())
+}
+
 pub(crate) fn disconnected(db: &Connection, token: &Secret) -> rusqlite::Result<bool> {
     db.query_row(
         "SELECT EXISTS (SELECT 1 FROM connection
@@ -269,20 +278,24 @@ fn challenge(app: &App, error: &str) -> Response {
     (StatusCode::UNAUTHORIZED, [(WWW_AUTHENTICATE, value)]).into_response()
 }
 
+pub(crate) fn bearer(headers: &HeaderMap) -> Option<Secret> {
+    headers
+        .get(AUTHORIZATION)?
+        .to_str()
+        .ok()
+        .and_then(|value| value.split_once(' '))
+        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
+        .map(|(_, token)| Secret::given(token.trim()))
+}
+
 impl FromRequestParts<App> for Caller {
     type Rejection = Response;
 
     async fn from_request_parts(parts: &mut Parts, app: &App) -> Result<Self, Response> {
-        let Some(header) = parts.headers.get(AUTHORIZATION) else {
+        if !parts.headers.contains_key(AUTHORIZATION) {
             return Err(challenge(app, ""));
-        };
-        let token = header
-            .to_str()
-            .ok()
-            .and_then(|value| value.split_once(' '))
-            .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
-            .map(|(_, token)| Secret::given(token.trim()));
-        let Some(token) = token else {
+        }
+        let Some(token) = bearer(&parts.headers) else {
             return Err(challenge(app, r#"error="invalid_token", "#));
         };
         app.run(move |app| use_token(app, &token))

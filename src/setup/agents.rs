@@ -8,7 +8,7 @@ use anyhow::Context;
 
 use crate::access::secret::Secret;
 use crate::setup::files::{self, Holds};
-use crate::setup::machine::Machine;
+use crate::setup::machine::{self, Machine};
 use crate::setup::rules::AWAY;
 use listed::{LISTED, Listed};
 
@@ -181,6 +181,20 @@ pub(super) fn connect(
         }
     }
     outcome
+}
+
+// Has the server forget each agent here, and names those it could not be told about.
+pub(super) fn disconnect_from(machine: &Machine, address: &str) -> Vec<&'static str> {
+    let url = format!("{address}/connect");
+    Agent::all()
+        .filter(|agent| {
+            let file = agent.token_file(machine);
+            let header = format!("@{}", file.display());
+            let arguments = ["-sf", "-m10", "-X", "DELETE", "-H", &header, &url];
+            file.exists() && machine::output("curl", &arguments).is_none()
+        })
+        .map(Agent::name)
+        .collect()
 }
 
 pub(super) fn disconnect(machine: &Machine) -> Outcome {

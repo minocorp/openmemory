@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -29,7 +29,7 @@ struct Connect {
 
 pub(crate) fn router() -> Router<App> {
     Router::new()
-        .route("/connect", post(connect))
+        .route("/connect", post(connect).delete(disconnect))
         .route("/connect/{code}", get(script))
 }
 
@@ -95,4 +95,16 @@ async fn connect(
         )
             .into_response(),
     })
+}
+
+// The same answer whether or not there was anything to take away.
+async fn disconnect(State(app): State<App>, headers: HeaderMap) -> Result<StatusCode, Failure> {
+    if let Some(token) = connections::bearer(&headers) {
+        app.run(move |app| {
+            app.db()
+                .write(|tx| connections::disconnect_holder(tx, &token))
+        })
+        .await?;
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
