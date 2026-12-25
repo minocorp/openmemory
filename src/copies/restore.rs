@@ -10,7 +10,7 @@ use crate::clock::Moment;
 use crate::config::Config;
 use crate::copies::place::{Kept, LATEST, PACKED, Place};
 use crate::copies::{day_of, days_here, files, in_short};
-use crate::db;
+use crate::{db, disk};
 
 #[derive(Debug)]
 struct Candidate<'a> {
@@ -69,7 +69,7 @@ pub async fn restore(config: &Config, day: Option<Date>) -> anyhow::Result<Strin
                 ));
             }
             Err(error) => {
-                files::remove(&fetched)?;
+                disk::remove(&fetched)?;
                 damaged.push(match candidate.source {
                     Source::Place(_, name) => format!("{name} in {origin} ({})", in_short(&error)),
                     Source::Folder(_) => format!("{origin} ({})", in_short(&error)),
@@ -151,7 +151,7 @@ async fn retrieve(source: &Source<'_>, to: &Path) -> anyhow::Result<i64> {
                 Ok(()) => files::unpack(&packed, to),
                 Err(error) => Err(error),
             };
-            files::remove(&packed)?;
+            disk::remove(&packed)?;
             unpacked?;
         }
         Source::Folder(path) => {
@@ -208,7 +208,7 @@ fn install(data: &Path, database: &Path, restored: &Path) -> anyhow::Result<()> 
         let mut into = db::connect(database)?;
         Backup::new(&from, &mut into)?.run_to_completion(1024, Duration::from_millis(10), None)?;
         drop(from);
-        return files::remove(restored);
+        return disk::remove(restored);
     }
     // SQLite would replay a log that was left behind into the file that takes the name.
     for ending in ["-wal", "-shm"] {

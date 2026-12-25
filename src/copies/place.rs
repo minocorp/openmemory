@@ -15,7 +15,7 @@ use object_store::{
 
 use crate::config::Config;
 use crate::copies::{FOLDER, day_of, days_here, expired, files};
-use crate::db;
+use crate::{db, disk};
 
 pub(super) const LATEST: &str = "latest.db.gz";
 pub(super) const PACKED: &str = ".db.gz";
@@ -118,7 +118,7 @@ impl Place {
         let (from, to) = (database.to_owned(), now.clone());
         files::blocking(move || files::vacuum_into(&from, &to)).await?;
         let sent = put_packed(&*store, &folder, now.clone(), LATEST).await;
-        files::remove(&now)?;
+        disk::remove(&now)?;
         sent
     }
 
@@ -185,7 +185,7 @@ fn sweep(folder: &Path) -> anyhow::Result<()> {
         let name = entry.file_name();
         let staged = name.to_str().and_then(|name| name.split_once(".gz#"));
         if staged.is_some() {
-            files::remove(&entry.path())?;
+            disk::remove(&entry.path())?;
         }
     }
     Ok(())
@@ -201,7 +201,7 @@ async fn put_packed(
     let to = packed.clone();
     files::blocking(move || files::pack(&from, &to)).await?;
     let sent = put(store, &packed, name).await;
-    files::remove(&packed)?;
+    disk::remove(&packed)?;
     sent
 }
 

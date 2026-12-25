@@ -6,6 +6,7 @@ mod clock;
 mod config;
 mod copies;
 mod db;
+mod disk;
 mod failure;
 mod leave;
 mod memory;

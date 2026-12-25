@@ -18,7 +18,6 @@ use crate::clock::{Moment, today};
 use crate::config::Config;
 use crate::db;
 
-pub(crate) use files::remove as remove_file;
 pub(crate) use place::Place;
 pub use restore::restore;
 

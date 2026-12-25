@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 
-pub(super) use crate::copies::remove_file as remove;
+pub(super) use crate::disk::remove;
 
 const BACKUP: &str = "before-openmemory";
 

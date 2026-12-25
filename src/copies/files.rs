@@ -8,7 +8,7 @@ use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use rusqlite::{Connection, OpenFlags};
 
-use crate::db;
+use crate::{db, disk};
 
 pub(super) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
@@ -22,7 +22,7 @@ pub(super) fn has_saved(database: &Path) -> rusqlite::Result<bool> {
 
 pub(super) fn vacuum_into(database: &Path, to: &Path) -> anyhow::Result<()> {
     let partial = to.with_extension("partial");
-    remove(&partial)?;
+    disk::remove(&partial)?;
     let name = partial.to_str().context("the data folder is not UTF-8")?;
     db::connect(database)?
         .execute("VACUUM INTO ?1", [name])
@@ -38,15 +38,6 @@ pub(super) fn settle(partial: &Path, to: &Path) -> anyhow::Result<()> {
         File::open(folder)?.sync_all()?;
     }
     Ok(())
-}
-
-pub(crate) fn remove(path: &Path) -> anyhow::Result<()> {
-    match std::fs::remove_file(path) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-            Err(error).with_context(|| format!("remove {}", path.display()))
-        }
-        _ => Ok(()),
-    }
 }
 
 pub(super) fn pack(from: &Path, to: &Path) -> anyhow::Result<()> {

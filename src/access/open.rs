@@ -13,7 +13,7 @@ use crate::access::people;
 use crate::access::secret::Secret;
 use crate::app::App;
 use crate::config::PublicUrl;
-use crate::copies::remove_file;
+use crate::disk;
 
 const PAGE: &str = "openmemory-sign-in.html";
 const STEP: Duration = Duration::from_millis(200);
@@ -114,7 +114,7 @@ async fn hand_over(
     used: impl Fn() -> rusqlite::Result<bool>,
 ) -> anyhow::Result<bool> {
     let path = folder.join(PAGE);
-    remove_file(&path)?;
+    disk::remove(&path)?;
     let page = format!(
         "<!doctype html><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0;url={link}\">\
          <a href=\"{link}\">Open openmemory</a>\n"
@@ -134,7 +134,7 @@ async fn hand_over(
             taken = used()?;
         }
     }
-    remove_file(&path)?;
+    disk::remove(&path)?;
     Ok(taken)
 }
 
