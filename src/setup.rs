@@ -85,6 +85,13 @@ async fn setup_on(machine: &Machine, keeper: Keeper, config: Config) -> anyhow::
         Keeper::Nobody => println!("{BY_HAND}"),
     }
     outcome.report_connected();
+    if let left @ [_, ..] = outcome.left() {
+        let command = machine.typed();
+        println!(
+            "Disconnected on the page and left that way: {}. To connect again, run `{command} remove`, then `{command} setup`.",
+            left.join(", ")
+        );
+    }
     println!("{FIRST}");
     println!("{THEN}");
     println!("Your memory is in {}.", machine.data.display());
@@ -118,11 +125,19 @@ pub fn remove(config: Config) -> anyhow::Result<()> {
 }
 
 // A connection that still works is kept, so that setting up again cuts nobody off.
-fn token(app: &App, machine: &Machine, owner: PersonId, agent: Agent) -> anyhow::Result<Secret> {
+fn token(
+    app: &App,
+    machine: &Machine,
+    owner: PersonId,
+    agent: Agent,
+) -> anyhow::Result<Option<Secret>> {
     if let Some(token) = agents::held_token(machine, agent)? {
         // The page lets a connection be renamed, so only the token says whether it is alive.
         if connections::caller(&app.db().read(), &token)?.is_some() {
-            return Ok(token);
+            return Ok(Some(token));
+        }
+        if connections::disconnected(&app.db().read(), &token)? {
+            return Ok(None);
         }
     }
     let new = NewConnection {
@@ -130,7 +145,7 @@ fn token(app: &App, machine: &Machine, owner: PersonId, agent: Agent) -> anyhow:
         agent: agent.name(),
         place: &machine::name(),
     };
-    Ok(app.db().write(|tx| connections::renew(tx, &new))?)
+    Ok(Some(app.db().write(|tx| connections::renew(tx, &new))?))
 }
 
 // Takes the port that is free and writes it down, so that the service finds the same one.

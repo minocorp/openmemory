@@ -61,7 +61,7 @@ pub(crate) fn authorize(
 pub(crate) fn forget_unfinished(db: &Connection) -> rusqlite::Result<()> {
     db.execute(
         "DELETE FROM connection
-         WHERE client IS NOT NULL
+         WHERE client IS NOT NULL AND removed_at IS NULL
            AND id NOT IN (SELECT connection FROM refresh_token WHERE expires_at > ?1)
            AND id NOT IN (SELECT connection FROM code WHERE expires_at > ?1 AND used_at IS NULL)",
         [Moment::now()],
@@ -98,7 +98,7 @@ pub(crate) fn caller(db: &Connection, token: &Secret) -> rusqlite::Result<Option
              JOIN person ON person.id = connection.person
              WHERE (connection.token_hash = ?1 OR connection.id =
                       (SELECT connection FROM access_token WHERE hash = ?1 AND expires_at > ?2))
-               AND person.removed_at IS NULL",
+               AND connection.removed_at IS NULL AND person.removed_at IS NULL",
         )?
         .query_row(params![token.hash(), Moment::now()], |row| {
             Ok((
@@ -128,7 +128,8 @@ pub(crate) fn caller(db: &Connection, token: &Secret) -> rusqlite::Result<Option
 // The names of the agents a person has connected, the first one first.
 pub(crate) fn agents_of(db: &Connection, person: PersonId) -> rusqlite::Result<Vec<String>> {
     db.prepare_cached(
-        "SELECT agent FROM connection WHERE person = ?1 GROUP BY agent ORDER BY min(id)",
+        "SELECT agent FROM connection WHERE person = ?1 AND removed_at IS NULL
+         GROUP BY agent ORDER BY min(id)",
     )?
     .query_map([person], |row| row.get(0))?
     .collect()
@@ -160,7 +161,7 @@ pub(crate) fn list(db: &Connection, person: PersonId) -> rusqlite::Result<Vec<Li
         .prepare_cached(
             "SELECT id, agent, place, client IS NOT NULL, used_at
              FROM connection
-             WHERE person = ?1
+             WHERE person = ?1 AND removed_at IS NULL
              ORDER BY agent, place, id",
         )?
         .query_map([person], |row| {
@@ -188,7 +189,7 @@ pub(crate) fn rename(
     agent: &str,
 ) -> rusqlite::Result<bool> {
     let changed = db.execute(
-        "UPDATE connection SET agent = ?1 WHERE id = ?2 AND person = ?3",
+        "UPDATE connection SET agent = ?1 WHERE id = ?2 AND person = ?3 AND removed_at IS NULL",
         params![agent, id, person],
     )?;
     Ok(changed > 0)
@@ -201,7 +202,7 @@ pub(crate) fn limit(
     subjects: Option<&[String]>,
 ) -> rusqlite::Result<bool> {
     let changed = db.execute(
-        "UPDATE connection SET limited = ?1 WHERE id = ?2 AND person = ?3",
+        "UPDATE connection SET limited = ?1 WHERE id = ?2 AND person = ?3 AND removed_at IS NULL",
         params![subjects.is_some(), id, person],
     )?;
     if changed == 0 {
@@ -219,10 +220,27 @@ pub(crate) fn limit(
 
 pub(crate) fn disconnect(db: &Connection, person: PersonId, id: i64) -> rusqlite::Result<bool> {
     let gone = db.execute(
-        "DELETE FROM connection WHERE id = ?1 AND person = ?2",
-        params![id, person],
+        "UPDATE connection SET removed_at = ?3
+         WHERE id = ?1 AND person = ?2 AND removed_at IS NULL",
+        params![id, person, Moment::now()],
     )?;
-    Ok(gone > 0)
+    if gone == 0 {
+        return Ok(false);
+    }
+    // What a chat app signs in with goes; a fixed token is only remembered, and refused.
+    for table in ["code", "refresh_token", "access_token"] {
+        db.execute(&format!("DELETE FROM {table} WHERE connection = ?1"), [id])?;
+    }
+    Ok(true)
+}
+
+pub(crate) fn disconnected(db: &Connection, token: &Secret) -> rusqlite::Result<bool> {
+    db.query_row(
+        "SELECT EXISTS (SELECT 1 FROM connection
+                        WHERE token_hash = ?1 AND removed_at IS NOT NULL)",
+        [token.hash()],
+        |row| row.get(0),
+    )
 }
 
 fn use_token(app: &App, token: &Secret) -> rusqlite::Result<Option<Caller>> {

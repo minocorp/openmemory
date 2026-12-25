@@ -110,6 +110,8 @@ pub(super) fn held_token(machine: &Machine, agent: Agent) -> anyhow::Result<Opti
 #[derive(Debug, Default)]
 pub(super) struct Outcome {
     done: Vec<&'static str>,
+    // Disconnected on the page.
+    left: Vec<&'static str>,
     failed: Vec<String>,
 }
 
@@ -119,8 +121,8 @@ impl Outcome {
     }
 
     pub(super) fn report_connected(&self) {
-        let Self { done, failed } = self;
-        if done.is_empty() && failed.is_empty() {
+        let Self { done, left, failed } = self;
+        if done.is_empty() && left.is_empty() && failed.is_empty() {
             println!(
                 "No agent found on this machine. Install one, then run `openmemory setup` again."
             );
@@ -134,8 +136,12 @@ impl Outcome {
             println!("Left to do: in Codex, run /hooks and trust the two openmemory hooks.");
         }
     }
+    pub(super) fn left(&self) -> &[&'static str] {
+        &self.left
+    }
+
     pub(super) fn report_removed(&self) {
-        let Self { done, failed } = self;
+        let Self { done, failed, .. } = self;
         if !done.is_empty() {
             println!("Removed from {}.", done.join(", "));
         }
@@ -149,12 +155,15 @@ pub(super) fn connect(
     machine: &Machine,
     agents: &[Agent],
     address: &str,
-    mut token: impl FnMut(Agent) -> anyhow::Result<Secret>,
+    // Nothing means that the agent is to be left as it is.
+    mut token: impl FnMut(Agent) -> anyhow::Result<Option<Secret>>,
 ) -> Outcome {
     let mut outcome = Outcome::default();
     for &agent in agents {
         let mut connect = || {
-            let token = token(agent)?;
+            let Some(token) = token(agent)? else {
+                return Ok(false);
+            };
             let token_file = agent.token_file(machine);
             let header = format!("Authorization: Bearer {}\n", token.expose());
             files::write(&token_file, &header, Holds::Secret).context("keep the token")?;
@@ -163,10 +172,11 @@ pub(super) fn connect(
                 token: token.expose(),
                 token_file: &token_file,
             };
-            agent.connect(machine, &endpoint)
+            agent.connect(machine, &endpoint).map(|()| true)
         };
         match connect() {
-            Ok(()) => outcome.done.push(agent.name()),
+            Ok(true) => outcome.done.push(agent.name()),
+            Ok(false) => outcome.left.push(agent.name()),
             Err(error) => outcome.failed.push(format!("{}: {error:#}", agent.name())),
         }
     }

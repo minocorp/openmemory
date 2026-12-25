@@ -57,3 +57,29 @@ async fn a_machine_whose_agents_use_a_memory_elsewhere_is_left_alone() {
     assert_eq!(text(&entry), "{\"mine\": 1}");
     assert!(!home.machine.data.join("memory.db").exists());
 }
+
+#[tokio::test]
+async fn an_agent_disconnected_on_the_page_stays_disconnected() {
+    let home = Home::new();
+    home.set_up().await;
+    let entry = home.path(".cursor/mcp.json");
+    let before = text(&entry);
+    assert!(before.contains("openmemory"));
+    let database = rusqlite::Connection::open(home.machine.data.join("memory.db")).unwrap();
+    let (person, id) = database
+        .query_row("SELECT person, id FROM connection", [], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .unwrap();
+    assert!(connections::disconnect(&database, person, id).unwrap());
+    home.set_up().await;
+    let working: i64 = database
+        .query_row(
+            "SELECT count(*) FROM connection WHERE removed_at IS NULL",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(working, 0);
+    assert_eq!(text(&entry), before);
+}

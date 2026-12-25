@@ -52,7 +52,7 @@ pub fn connect(config: Config, address: &str) -> anyhow::Result<()> {
         let token = tokens
             .get(agent.name())
             .with_context(|| format!("the server gave no token for {}", agent.name()))?;
-        Ok(Secret::given(token))
+        Ok(Some(Secret::given(token)))
     });
     outcome.report_connected();
     if outcome.any() {

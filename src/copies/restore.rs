@@ -168,8 +168,10 @@ fn make_ours(restored: &Path, here: &Path) -> anyhow::Result<String> {
              DELETE FROM connection
              WHERE token_hash IS NOT NULL
                AND (agent, place) IN (SELECT agent, place FROM here.connection);
-             INSERT OR IGNORE INTO connection (person, agent, place, token_hash, made_at, used_at)
-             SELECT owner.id, ours.agent, ours.place, ours.token_hash, ours.made_at, ours.used_at
+             INSERT OR IGNORE INTO connection
+               (person, agent, place, token_hash, made_at, used_at, removed_at)
+             SELECT owner.id, ours.agent, ours.place, ours.token_hash, ours.made_at, ours.used_at,
+               ours.removed_at
              FROM here.connection AS ours
              JOIN here.person AS us ON us.id = ours.person AND us.owner
              JOIN person AS owner ON owner.owner

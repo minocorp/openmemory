@@ -66,7 +66,9 @@ CREATE TABLE connection (
   refresh_key TEXT,
   limited INTEGER NOT NULL DEFAULT 0,
   made_at TEXT NOT NULL,
-  used_at TEXT
+  used_at TEXT,
+  -- The row stays, so that setting the machine up again does not connect the agent once more.
+  removed_at TEXT
 ) STRICT;
 
 CREATE TABLE connection_subject (
