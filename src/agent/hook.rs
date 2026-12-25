@@ -124,7 +124,7 @@ pub(super) fn answer(
         }
     }
     if !matching.is_empty() {
-        out.push("Saved lines that match this message:".to_owned());
+        out.push("Saved lines that match this message (if it says otherwise, it is right: replace the line):".to_owned());
         for line in matching {
             out.push(speaker.line(line, LINE)?);
         }
