@@ -15,9 +15,9 @@ const MOST_LINES: usize = 5;
 const MOST_NOTES: usize = 3;
 
 #[derive(Debug, Deserialize)]
-pub(crate) struct Event {
-    #[serde(default)]
-    hook_event_name: String,
+pub(crate) struct HookEvent {
+    #[serde(default, rename = "hook_event_name")]
+    name: String,
     #[serde(default)]
     session_id: String,
     #[serde(default)]
@@ -59,10 +59,10 @@ impl Sessions {
     }
 }
 
-impl Event {
+impl HookEvent {
     // What an agent hears that was disconnected on the web page.
-    pub(crate) fn refused(&self) -> &'static str {
-        if self.hook_event_name == "SessionStart" {
+    pub(crate) fn when_disconnected(&self) -> &'static str {
+        if self.name == "SessionStart" {
             DISCONNECTED
         } else {
             ""
@@ -73,10 +73,10 @@ impl Event {
 pub(super) fn answer(
     speaker: &Speaker<'_>,
     sessions: &Sessions,
-    event: &Event,
+    event: &HookEvent,
 ) -> rusqlite::Result<String> {
     let last = speaker.view.lines().next_back().map(|line| line.id);
-    if event.hook_event_name == "SessionStart" {
+    if event.name == "SessionStart" {
         let front = overview(speaker, &event.cwd, IN_FRONT)?;
         sessions.with(&event.session_id, last, |session| {
             session.since = last;

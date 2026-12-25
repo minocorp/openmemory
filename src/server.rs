@@ -20,7 +20,7 @@ use tower_http::compression::predicate::{DefaultPredicate, NotForContentType, Pr
 use tower_http::timeout::TimeoutLayer;
 
 use crate::access;
-use crate::agent::{self, Caller, Event};
+use crate::agent::{self, Caller, HookEvent};
 use crate::app::App;
 use crate::config::Config;
 use crate::copies;
@@ -77,7 +77,7 @@ async fn hook(
     State(app): State<App>,
     headers: HeaderMap,
     caller: Result<Caller, Response>,
-    Json(event): Json<Event>,
+    Json(event): Json<HookEvent>,
 ) -> Result<Response, Failure> {
     let caller = match caller {
         Ok(caller) => caller,
@@ -86,7 +86,7 @@ async fn hook(
             if refused.status() == StatusCode::UNAUTHORIZED
                 && headers.contains_key(AUTHORIZATION) =>
         {
-            return Ok(event.refused().into_response());
+            return Ok(event.when_disconnected().into_response());
         }
         Err(refused) => return Ok(refused),
     };

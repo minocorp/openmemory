@@ -15,7 +15,7 @@ use rmcp::model::JsonObject;
 
 use crate::memory::{Memory, Viewer};
 
-pub(crate) use hook::Event;
+pub(crate) use hook::HookEvent;
 use hook::Sessions;
 pub(crate) use mcp::service;
 use say::Speaker;
@@ -40,7 +40,7 @@ impl Agents {
         }
     }
 
-    pub(crate) fn hook(&self, caller: &Caller, event: &Event) -> rusqlite::Result<String> {
+    pub(crate) fn hook(&self, caller: &Caller, event: &HookEvent) -> rusqlite::Result<String> {
         let view = self.memory.view(&caller.viewer)?;
         let speaker = Speaker {
             memory: &self.memory,
