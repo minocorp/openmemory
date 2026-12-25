@@ -55,6 +55,21 @@ section{margin-top:20px}
 .row p,.now p,.old{white-space:pre-line}
 .past p{color:var(--dim)}
 .record{margin-top:14px;border-top:1px solid var(--rule)}
+.reference{max-width:760px;margin:auto}
+.reference h1{font-size:32px}.reference h1.count{font-size:14px;font-weight:400;letter-spacing:0;color:var(--dim)}
+.reference h2{font-size:24px;letter-spacing:-.015em;border:0;padding:0}.reference section{margin-top:22px}
+dl,dd{margin:0;padding:0}
+.reference dl{margin-top:12px;border-top:1px solid var(--edge)}
+.item{display:grid;grid-template-columns:160px minmax(0,1fr) auto;grid-template-areas:"label what act";align-content:start;align-items:baseline;gap:0 24px;padding:14px 0;border-bottom:1px solid var(--rule)}
+.item dt{grid-area:label;font-size:14px;font-weight:600;color:var(--dim)}.what{grid-area:what;min-width:0}.act{grid-area:act;justify-self:end;font-size:13px}
+.act a,.earlier summary{color:var(--dim);text-decoration:underline;text-decoration-color:var(--edge);text-underline-offset:3px}
+.act a{display:inline-block;padding:8px 4px;margin:-8px -4px}
+.value{font-size:19px;line-height:1.4;white-space:pre-line}.past .value{font-size:15px}
+.source{font-size:13px;color:var(--dim);margin-top:4px}
+.what>p.dim{margin-top:2px}
+.earlier{margin-top:4px}.earlier summary{padding:2px 0}.earlier summary::after{content:"›";display:inline-block;rotate:90deg;margin-left:8px}.earlier[open] summary::after{rotate:-90deg}
+.opened,.earlier[open] .closed{display:none}.earlier[open] .opened{display:inline}
+.reference .earlier dl{margin:4px 0 0;border-top-color:var(--rule)}.earlier .item{grid-template-columns:100px minmax(0,1fr) auto;gap:0 16px;padding:8px 0}.earlier .item dt{font-weight:400;font-size:13px}.earlier .item:last-child{border-bottom:0}
 .by{flex:1 1 310px;display:flex;flex-wrap:wrap;gap:0 14px;align-items:baseline;font-size:12.5px;line-height:21px;color:var(--dim)}
 .by>span{margin-right:auto}
 .by>a:not(.button),.by button,summary{font:inherit;color:var(--ink);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-decoration-color:var(--edge);text-underline-offset:3px}
@@ -68,6 +83,7 @@ main>details{margin-top:6px}
 button.primary{background:var(--ink);border-color:var(--ink);color:var(--page)}
 button.danger,.button.danger{color:var(--danger)}
 .editor{background:var(--soft);border-radius:12px;padding:14px;margin:8px 0}
+.editor+.item{border-top:0}
 .editor b{font-size:16px}
 .editor label,.add label,.first label,.access label{display:block;font-size:13px;color:var(--dim);margin:0 0 14px}
 .editor label,.add label{margin:8px 0 10px;max-width:780px}
@@ -140,6 +156,8 @@ details[open]>summary.button{background:var(--soft)}
 header>div{min-height:0;padding:8px 14px;gap:12px}.home-link{font-size:14px;letter-spacing:-.01em}header input{font-size:16px;padding:5px 12px}
 main,footer{padding-left:14px;padding-right:14px}main{padding-top:10px}
 h1{font-size:23px}
+.reference h1{font-size:28px}.reference h2{font-size:22px}
+.item,.earlier .item{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"label act" "what what";gap:2px 12px}.item{padding:11px 0}.value{font-size:18px}
 section{margin-top:14px}
 .changed{margin:10px -14px 0;padding:0 14px;border-radius:0}
 .change,.group{display:block}.change{padding:9px 0 8px}.change .by,.fresh .by{line-height:20px}.change .dim{display:inline;margin-left:6px}

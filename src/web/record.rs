@@ -8,17 +8,18 @@ use serde::Deserialize;
 use crate::access::browsers::Visitor;
 use crate::app::App;
 use crate::failure::Failure;
-use crate::memory::{ENDED, Line, LineId, ME};
-use crate::told::title;
+use crate::memory::{ENDED, Line, LineId, ME, State as Holds};
+use crate::told::{title, value};
 use crate::web::editor::{editor, erase_link, files, tools};
 use crate::web::long::{Paged, fold};
 use crate::web::page::{Frame, page};
-use crate::web::pieces::{Marks, Row, change_link, link, plural, reason};
+use crate::web::pieces::{Marks, Row, change_link, cut, fate, label_of, link, plural, reason};
 use crate::web::{Screen, screen};
 
 const PER_PAGE: usize = 100;
 const EARLIER: usize = 20;
 const GONE: usize = 50;
+const BEFORE: usize = 120;
 
 #[derive(Debug, Default, Deserialize)]
 pub(super) struct Asked {
@@ -73,6 +74,8 @@ fn record(
         .copied()
         .filter(|line| line.is_now() && line.text != ENDED)
         .collect();
+    // An entry is looked up by its name; where work stopped comes first.
+    current.sort_by_cached_key(|line| (!line.unfinished, line.label.to_lowercase()));
     let holding = current.len();
     let place = changing.and_then(|id| current.iter().position(|line| line.id == id));
     let wanted = place.map_or(asked.page, |place| place / PER_PAGE + 1);
@@ -85,29 +88,27 @@ fn record(
     let editing_an_ending = endings.iter().any(|line| Some(line.id) == changing);
 
     let content = html! {
-        h1 { (title(subject)) }
-        p.dim {
-            @if subject == ME { "Only you and your agents see this. " }
-            @if holding > 0 { (plural(holding, "fact")) }
-            @else if notes.is_empty() { "Nothing holds here now." }
-            @else { "From a file." }
+        div.reference {
+            h1 { (title(subject)) }
+            @if subject == ME { p.dim { "Only you and your agents see this." } }
+            @if holding == 0 && notes.is_empty() { p.dim { "Nothing holds here now." } }
+            @if let Some(problem) = problem { div.note.problem role="alert" { (problem) } }
+            @if !now.is_empty() { dl.holds { @for row in &now { (row) } } }
+            (paged.turns(&link(subject)))
+            (fold(gone.0, "no longer true", holding == 0 || editing_an_ending, &gone.1))
+            (files(screen, &notes)?)
+            (tools(screen, subject, &said, !notes.is_empty(), holding, problem.is_some()))
         }
-        @if let Some(problem) = problem { div.note.problem role="alert" { (problem) } }
-        ul.record { @for row in &now { (row) } }
-        (paged.turns(&link(subject)))
-        (fold(gone.0, "no longer true", holding == 0 || editing_an_ending, &gone.1))
-        (files(screen, &notes)?)
-        (tools(screen, subject, &said, !notes.is_empty(), holding, problem.is_some()))
     };
     Ok(page(Frame::titled(title(subject)), content))
 }
 
 fn past(screen: &Screen<'_>, line: &Line) -> Markup {
     let marks = Marks::default();
-    let mut row = Row::of(line, &marks);
+    let mut row = Row::of(&screen.view, line, &marks);
     row.under = reason(line);
     row.actions = erase_link(screen, line);
-    row.show(&screen.view)
+    row.show()
 }
 
 fn most(asked: &Asked, most: usize) -> usize {
@@ -135,22 +136,57 @@ fn rows(
             if asked.change == Some(line.id.0) {
                 return editor(screen, line);
             }
-            let mut row = Row::of(line, &marks);
-            let what = if olds.len() == 1 {
-                "earlier value"
-            } else {
-                "earlier values"
-            };
-            let shown = most(asked, EARLIER);
-            let earlier = html! {
-                @for &old in olds.iter().take(shown) { (past(screen, old)) }
-                @if olds.len() > shown { li.row { (all_link(&asked.name)) } }
-            };
-            row.under = html! { (reason(line)) (fold(olds.len(), what, asked.all, &earlier)) };
-            row.actions = change_link(line, Some("button"));
-            row.show(view)
+            let mut row = Row::of(view, line, &marks);
+            row.under = html! { (reason(line)) (earlier(screen, line, &olds, asked)) };
+            row.actions = change_link(line, None);
+            row.show()
         })
         .collect()
+}
+
+// The last value that was true stands in view; the whole history opens from it.
+fn earlier(screen: &Screen<'_>, line: &Line, olds: &[&Line], asked: &Asked) -> Markup {
+    if olds.is_empty() {
+        return Markup::default();
+    }
+    let view = &screen.view;
+    let marks = Marks::default();
+    let before = olds.iter().find(|old| old.state == Holds::Over);
+    let shown = most(asked, EARLIER);
+    html! {
+        details.earlier open[asked.all] {
+            summary {
+                span.closed {
+                    @if let Some(before) = before {
+                        @let (start, long) = cut(value(before), BEFORE);
+                        "Before: " (start) @if long { "…" }
+                        @if olds.len() > 1 { " · " (olds.len() - 1) " more" }
+                    } @else {
+                        (plural(olds.len(), "earlier value")) ", saved wrong"
+                    }
+                }
+                span.opened { "Earlier values" }
+            }
+            dl {
+                @for &old in olds.iter().take(shown) {
+                    @let mut row = Row::of(view, old, &marks);
+                    ({
+                        let until = fate(view, old).unwrap_or_default();
+                        row.lead = if old.label == line.label {
+                            until
+                        } else {
+                            format!("{}, {}", label_of(old), until.to_lowercase())
+                        };
+                        row.source = crate::told::told(view, old, "You");
+                        row.under = reason(old);
+                        row.actions = erase_link(screen, old);
+                        row.show()
+                    })
+                }
+            }
+            @if olds.len() > shown { (all_link(&asked.name)) }
+        }
+    }
 }
 
 // Whatever ended without a successor, and lines ended from another subject, come after.
@@ -190,12 +226,14 @@ fn ended<'a>(
     let marks = Marks::default();
     let shown = most(asked, GONE);
     let markup = html! {
-        @for &line in endings.iter().take(shown) {
-            @if asked.change == Some(line.id.0) { (editor(screen, line)) }
-            @else { (Row::of(line, &marks).show(view)) }
+        dl {
+            @for &line in endings.iter().take(shown) {
+                @if asked.change == Some(line.id.0) { (editor(screen, line)) }
+                @else { (Row::of(view, line, &marks).show()) }
+            }
+            @for &line in gone.iter().take(shown) { (past(screen, line)) }
         }
-        @for &line in gone.iter().take(shown) { (past(screen, line)) }
-        @if gone.len() > shown || endings.len() > shown { li.row { (all_link(subject)) } }
+        @if gone.len() > shown || endings.len() > shown { (all_link(subject)) }
     };
     ((gone.len() + endings.len(), markup), endings)
 }

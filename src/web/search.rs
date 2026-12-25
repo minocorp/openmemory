@@ -1,10 +1,10 @@
 use std::collections::{HashMap, HashSet};
 
 use axum::response::Html;
-use maud::html;
+use maud::{Html as Markup, html};
 
 use crate::failure::Failure;
-use crate::memory::{ENDED, Line, State};
+use crate::memory::{ENDED, Line, State, View};
 use crate::told::title;
 use crate::web::Screen;
 use crate::web::home::by_subject;
@@ -51,6 +51,22 @@ fn counted(found: &[&Line]) -> String {
     }
 }
 
+// What held once and matches too, each named with its subject.
+fn ended(view: &View, over: &[&Line], marks: &Marks) -> Markup {
+    html! {
+        dl {
+            @for &line in over {
+                @let mut row = Row::of(view, line, marks);
+                ({
+                    row.lead = format!("{} · {}", title(&line.subject), line.label);
+                    row.actions = Markup::default();
+                    row.show()
+                })
+            }
+        }
+    }
+}
+
 pub(super) fn results(screen: &Screen<'_>, query: &str) -> Result<Html<String>, Failure> {
     let query = cut(query, QUERY).0;
     let view = &screen.view;
@@ -91,8 +107,8 @@ pub(super) fn results(screen: &Screen<'_>, query: &str) -> Result<Html<String>, 
         .take(MOST_OVER)
         .collect();
     let marks = Marks::new(query);
-    let row = |line: &Line| -> Result<maud::Html, Failure> {
-        let mut row = Row::of(line, &marks);
+    let row = |line: &Line| -> Result<Markup, Failure> {
+        let mut row = Row::of(view, line, &marks);
         let full = words(screen, line)?;
         let text;
         if line.is_note() {
@@ -115,36 +131,29 @@ pub(super) fn results(screen: &Screen<'_>, query: &str) -> Result<Html<String>, 
                 row.under = html! { p.dim { (was) (marks.show(&excerpt(&old, word))) } };
             }
         }
-        Ok(row.show(view))
+        Ok(row.show())
     };
     let groups = by_subject(&now);
     let content = html! {
-        h1 {
-            @if found > MOST { "The " (MOST) " closest" }
-            @else if found > 0 { (counted) " about “" (query) "”" }
-            @else if !over.is_empty() { "Nothing that is still true about “" (query) "”" }
-            @else { "Nothing about “" (query) "”" }
-        }
-        @if found > MOST { p.dim { "Add a word to narrow it down." } }
-        @if found == 0 && over.is_empty() {
-            p.dim { "Try another word, or " a href="/all" { "see everything" } "." }
-        }
-        @for (subject, lines) in groups {
-            section {
-                h2 { a href=(link(subject)) { (marks.show(title(subject))) } }
-                ul { @for line in lines { (row(line)?) } }
+        div.reference {
+            h1.count[found > 0] {
+                @if found > MOST { "The " (MOST) " closest" }
+                @else if found > 0 { (counted) " about “" (query) "”" }
+                @else if !over.is_empty() { "Nothing that is still true about “" (query) "”" }
+                @else { "Nothing about “" (query) "”" }
             }
-        }
-        (fold(over.len(), "no longer true", found == 0, &html! {
-            @for &line in &over {
-                @let mut row = Row::of(line, &marks);
-                ({
-                    row.lead = format!("{} · {}", title(&line.subject), line.label);
-                    row.actions = maud::Html::default();
-                    row.show(view)
-                })
+            @if found > MOST { p.dim { "Add a word to narrow it down." } }
+            @if found == 0 && over.is_empty() {
+                p.dim { "Try another word, or " a href="/all" { "see everything" } "." }
             }
-        }))
+            @for (subject, lines) in groups {
+                section {
+                    h2 { a href=(link(subject)) { (marks.show(title(subject))) } }
+                    dl { @for line in lines { (row(line)?) } }
+                }
+            }
+            (fold(over.len(), "no longer true", found == 0, &ended(view, &over, &marks)))
+        }
     };
     let frame = Frame {
         title: Some(query),

@@ -30,7 +30,7 @@ pub(super) fn fold(count: usize, what: &str, open: bool, rows: &Html) -> Html {
         @if count > 0 {
             details open[open] {
                 summary { (count) " " (what) }
-                ul { (rows) }
+                (rows)
             }
         }
     }
