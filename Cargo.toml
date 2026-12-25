@@ -41,7 +41,6 @@ zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2
 webauthn-rs = { version = "0.6.3", default-features = false, features = ["conditional-ui"] }
 
 [dev-dependencies]
-tokio = { version = "1.54.1", default-features = false, features = ["io-util"] }
 webauthn-authenticator-rs = { version = "0.6.3", default-features = false, features = ["softpasskey"] }
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
 
