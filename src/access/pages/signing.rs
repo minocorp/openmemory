@@ -167,8 +167,11 @@ pub(super) async fn link_page(
         })
         .await?;
     match found {
-        Some((Some(purpose), name, token)) if !local && !matches!(purpose, Purpose::Machine(_)) => {
-            Ok(join_page(purpose, name.as_deref(), &token).into_response())
+        Some((Some(Purpose::SignIn(_)), name, token)) if !local => {
+            Ok(again_page(name.as_deref(), &token).into_response())
+        }
+        Some((Some(purpose @ (Purpose::Owner | Purpose::Invitation)), _, token)) if !local => {
+            Ok(join_page(purpose, &token).into_response())
         }
         _ if visitor.is_some() => Ok(Redirect::to("/").into_response()),
         _ => Ok((StatusCode::GONE, dead_link(local)).into_response()),
@@ -185,36 +188,65 @@ fn sign_in_at_once(db: &rusqlite::Connection, token: &Secret) -> rusqlite::Resul
     browsers::sign_in(db, person).map(Some)
 }
 
-fn join_page(purpose: Purpose, name: Option<&str>, token: &Secret) -> axum::response::Html<String> {
+fn join_page(purpose: Purpose, token: &Secret) -> axum::response::Html<String> {
     let address = format!("/link/{}", token.expose());
-    let (title, intro) = match purpose {
-        Purpose::Owner => (
-            "Start your memory".to_owned(),
+    let (title, intro) = if purpose == Purpose::Owner {
+        (
+            "Start your memory",
             "What you tell one AI agent, the next one knows. You read and correct it here.",
-        ),
-        Purpose::Invitation => (
-            "Join this memory".to_owned(),
+        )
+    } else {
+        (
+            "Join this memory",
             "What you tell your agents about yourself stays yours. Everything else they save is shared with the others here, under your name.",
-        ),
-        Purpose::SignIn(_) | Purpose::Machine(_) => (
-            format!("Hello again, {}", name.unwrap_or_default()),
-            "This link signs you in with a new passkey on this device.",
-        ),
+        )
     };
     let fields = html! {
-        @if name.is_none() {
-            label { "Your name" input name="name" required maxlength="40" autocomplete="nickname" autofocus; }
-        }
+        label { "Your name" input name="name" required maxlength="40" autocomplete="nickname" autofocus; }
         p.dim { "A passkey is your fingerprint, face or screen lock. There is no password." }
     };
     alone(
-        &title,
+        title,
         html! {
             h1 { (title) }
             p { (intro) }
             (passkey_form("create", &format!("{address}/start"), &address, "/", "Create passkey", fields))
         },
     )
+}
+
+// Somebody who is here already needs no new passkey to get in.
+fn again_page(name: Option<&str>, token: &Secret) -> axum::response::Html<String> {
+    let title = format!("Hello again, {}", name.unwrap_or_default());
+    alone(
+        &title,
+        html! {
+            h1 { (title) }
+            p { "If this device has no passkey of yours yet, add one on the Access page." }
+            form method="post" action={ "/link/" (token.expose()) "/sign-in" } {
+                button.primary { "Sign in" }
+            }
+        },
+    )
+}
+
+pub(super) async fn sign_in_again(
+    State(app): State<App>,
+    Path(token): Path<String>,
+) -> Result<Response, Failure> {
+    let token = Secret::given(&token);
+    let session = app
+        .run(move |app| {
+            app.db().write(|tx| {
+                let Some(Purpose::SignIn(person)) = links::take(tx, &token)? else {
+                    return Err(USED);
+                };
+                Ok::<_, Failure>(browsers::sign_in(tx, person)?)
+            })
+        })
+        .await?;
+    let cookie = browsers::cookie(&app, &session);
+    Ok(([(SET_COOKIE, cookie)], Redirect::to("/")).into_response())
 }
 
 fn dead_link(local: bool) -> axum::response::Html<String> {
@@ -253,12 +285,6 @@ pub(super) async fn start_join(
                 };
                 passkeys.start_registration(&handle, &name, Vec::new(), registrant)
             }
-            Some(Purpose::SignIn(id)) => {
-                let person = people::get(&db, id)?.ok_or(USED)?;
-                let existing = passkeys::credential_ids(&db, id)?;
-                let registrant = Registrant::Recover { link, person: id };
-                passkeys.start_registration(&person.handle, &person.name, existing, registrant)
-            }
             _ => Err(USED),
         }
     })
@@ -285,12 +311,6 @@ pub(super) async fn join(
                             _ => return Err(USED),
                         };
                         people::add_with_handle(tx, &name, owner, &handle)?
-                    }
-                    Registrant::Recover { link, person } => {
-                        if links::take(tx, &link)? != Some(Purpose::SignIn(person)) {
-                            return Err(USED);
-                        }
-                        person
                     }
                     Registrant::Add(_) => return Err(USED),
                 };

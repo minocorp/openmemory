@@ -32,10 +32,6 @@ pub(crate) enum Registrant {
         name: String,
         handle: String,
     },
-    Recover {
-        link: Secret,
-        person: PersonId,
-    },
     Add(PersonId),
 }
 

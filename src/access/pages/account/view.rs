@@ -240,7 +240,7 @@ fn member(person: &Person, local: bool) -> Markup {
                 details {
                     summary { "New link" }
                     form method="post" action={ (base) "/link" } {
-                        p { "For when " (name) " has lost their passkey. The link signs them in and makes a new one." }
+                        p { "For when " (name) " has lost their passkey. The link signs them in, and they add a new one on this page." }
                         button.primary { "Make a link" }
                     }
                 }

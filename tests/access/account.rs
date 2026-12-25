@@ -155,7 +155,7 @@ async fn a_second_person_keeps_their_own_things_and_can_be_removed() {
 }
 
 #[tokio::test]
-async fn a_new_link_gives_a_new_passkey() {
+async fn a_new_link_signs_in_with_one_button() {
     let server = server(PUBLIC);
     let owner = server.owner().await;
     server.member(&owner, "Sam").await;
@@ -166,9 +166,18 @@ async fn a_new_link_gives_a_new_passkey() {
         .await;
     let link = between(&shown.text, &format!("id=\"once\">{PUBLIC}"), "<");
     let mut fresh = server.browser();
-    let joined = fresh.join(&link, "").await;
-    assert_eq!(joined.status, StatusCode::OK, "{}", joined.text);
+    let seen = fresh.get(&link).await;
+    assert!(seen.text.contains("Hello again, Sam"), "{}", seen.text);
+    assert!(!seen.text.contains("data-passkey"), "{}", seen.text);
+    let signed = fresh.submit(&format!("{link}/sign-in"), &[]).await;
+    assert_eq!(signed.status, StatusCode::SEE_OTHER, "{}", signed.text);
+    fresh.adopt(&signed);
     assert!(fresh.get("/access").await.text.contains("value=\"Sam\""));
+    let again = server
+        .browser()
+        .submit(&format!("{link}/sign-in"), &[])
+        .await;
+    assert_eq!(again.status, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]
