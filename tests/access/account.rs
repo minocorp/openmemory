@@ -239,3 +239,15 @@ async fn an_address_only_this_machine_reaches_offers_nothing_to_others() {
     }
     assert!(page.header(header::SET_COOKIE).contains("Max-Age=7776000"));
 }
+
+#[tokio::test]
+async fn an_invitation_says_how_much_will_be_seen() {
+    let server = server(PUBLIC);
+    let owner = server.owner().await;
+    let token = owner.machine("studio", "Claude Code").await;
+    server.remember(&token, "Acme", "fee", "450,000").await;
+    server.remember(&token, "Acme", "contact", "Ms Park").await;
+    server.remember(&token, "me", "birthday", "14 March").await;
+    let page = owner.get("/access").await.text;
+    assert!(page.contains("2 lines and 0 files"), "{page}");
+}
