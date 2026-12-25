@@ -237,7 +237,6 @@ impl Person {
             .header(header::HOST, "localhost:6366")
             .header(header::AUTHORIZATION, format!("Bearer {}", self.token))
             .header(header::CONTENT_TYPE, "application/json")
-            .header(header::ACCEPT, "application/json, text/event-stream")
             .body(Body::from(call.to_string()))?;
         let page = self.send(request).await?;
         let answer: Value = serde_json::from_slice(&page.bytes)?;

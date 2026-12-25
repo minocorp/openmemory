@@ -5,8 +5,8 @@ use std::time::Duration;
 use anyhow::Context;
 use axum::body::Body;
 use axum::extract::{Request, State};
-use axum::http::header::AUTHORIZATION;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::header::{ACCEPT, AUTHORIZATION};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::from_fn_with_state;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get, post};
@@ -28,6 +28,7 @@ use crate::failure::Failure;
 use crate::web;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+const ANY_ANSWER: HeaderValue = HeaderValue::from_static("application/json, text/event-stream");
 
 pub fn router(app: App) -> Router {
     let public_url = &app.config().public_url;
@@ -39,6 +40,8 @@ pub fn router(app: App) -> Router {
         let mcp = mcp.clone();
         async move {
             request.extensions_mut().insert(caller);
+            // The answer is always JSON, so nobody is turned away for not asking for a stream as well.
+            request.headers_mut().insert(ACCEPT, ANY_ANSWER);
             mcp.handle(request).await.map(Body::new)
         }
     };
