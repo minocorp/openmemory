@@ -136,7 +136,7 @@ pub(super) fn tools(
             }
             @if own {
                 details {
-                    summary { "Erase everything here" }
+                    summary.danger { "Erase everything here" }
                     div.line {
                         a.button.danger href={ "/erase?subject=" (encoded(subject)) } { "Erase…" }
                     }

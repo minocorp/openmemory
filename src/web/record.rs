@@ -13,7 +13,7 @@ use crate::told::title;
 use crate::web::editor::{editor, erase_link, files, tools};
 use crate::web::long::{Paged, fold};
 use crate::web::page::{Frame, page};
-use crate::web::pieces::{Marks, Row, change_link, link, reason};
+use crate::web::pieces::{Marks, Row, change_link, link, plural, reason};
 use crate::web::{Screen, screen};
 
 const PER_PAGE: usize = 100;
@@ -88,7 +88,7 @@ fn record(
         h1 { (title(subject)) }
         p.dim {
             @if subject == ME { "Only you and your agents see this. " }
-            @if holding > 0 { (holding) " true now" }
+            @if holding > 0 { (plural(holding, "fact")) }
             @else if notes.is_empty() { "Nothing holds here now." }
             @else { "From a file." }
         }

@@ -62,7 +62,7 @@ section{margin-top:20px}
 .by>a:not(.button),.by button{padding:8px 4px;margin:-8px -4px;white-space:nowrap}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 summary{display:inline-block;font-size:13px;color:var(--dim);padding:3px 0;list-style:none}
-summary::-webkit-details-marker{display:none}
+summary::-webkit-details-marker{display:none}summary.danger{color:var(--danger)}
 main>details{margin-top:6px}
 .button,button{display:inline-block;font:inherit;font-size:13.5px;line-height:20px;color:var(--ink);background:var(--page);border:1px solid var(--edge);border-radius:7px;padding:4px 12px;cursor:pointer;text-decoration:none;white-space:nowrap}
 .button:hover,button:hover{background:var(--soft)}

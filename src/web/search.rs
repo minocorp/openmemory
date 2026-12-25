@@ -10,7 +10,7 @@ use crate::web::Screen;
 use crate::web::home::by_subject;
 use crate::web::long::fold;
 use crate::web::page::{Frame, page};
-use crate::web::pieces::{Marks, Row, cut, link};
+use crate::web::pieces::{Marks, Row, cut, link, plural};
 
 const MOST: usize = 40;
 const MOST_OVER: usize = 10;
@@ -91,8 +91,8 @@ pub(super) fn results(screen: &Screen<'_>, query: &str) -> Result<Html<String>, 
     let content = html! {
         h1 {
             @if found > MOST { "The " (MOST) " closest" }
-            @else if found > 0 { (found) " true now" }
-            @else if !over.is_empty() { "Nothing true now" }
+            @else if found > 0 { (plural(found, "fact")) " about “" (query) "”" }
+            @else if !over.is_empty() { "Nothing that is still true about “" (query) "”" }
             @else { "Nothing about “" (query) "”" }
         }
         @if found > MOST { p.dim { "Add a word to narrow it down." } }
