@@ -18,8 +18,8 @@ use crate::copies::{FOLDER, day_of, days_here, expired, files};
 use crate::db;
 
 pub(super) const LATEST: &str = "latest.db.gz";
-pub(super) const DAY: &str = ".db.gz";
-const OWNER: &str = "owner";
+pub(super) const PACKED: &str = ".db.gz";
+const IDENTITY: &str = "owner";
 const PART: usize = 8 << 20;
 
 #[derive(Debug)]
@@ -103,30 +103,30 @@ impl Place {
         self.claim(&*store, database).await?;
         let kept = self.list().await?;
         for old in &kept {
-            if day_of(&old.name, DAY).is_some_and(expired) {
+            if day_of(&old.name, PACKED).is_some_and(expired) {
                 store.delete(&old.name.as_str().into()).await?;
             }
         }
         let folder = data.join(FOLDER);
         for (day, path) in days_here(data) {
-            let name = format!("{day}{DAY}");
+            let name = format!("{day}{PACKED}");
             if !expired(day) && !kept.iter().any(|kept| kept.name == name) {
                 put_packed(&*store, &folder, path, &name).await?;
             }
         }
         let now = folder.join("latest.db");
         let (from, to) = (database.to_owned(), now.clone());
-        files::blocking(move || files::snapshot(&from, &to)).await?;
+        files::blocking(move || files::vacuum_into(&from, &to)).await?;
         let sent = put_packed(&*store, &folder, now.clone(), LATEST).await;
         files::remove(&now)?;
         sent
     }
 
     // From now on only this memory sends here: the machine it was brought back from must not.
-    pub(super) async fn hand_over(&self, identity: &str) -> anyhow::Result<()> {
+    pub(super) async fn take_over(&self, identity: &str) -> anyhow::Result<()> {
         let store = self.store()?;
         store
-            .put(&OWNER.into(), identity.to_owned().into())
+            .put(&IDENTITY.into(), identity.to_owned().into())
             .await
             .with_context(|| format!("write to {}", self.name))?;
         Ok(())
@@ -136,7 +136,7 @@ impl Place {
     async fn claim(&self, store: &dyn ObjectStore, database: &Path) -> anyhow::Result<()> {
         let ours: String =
             db::connect(database)?.query_row("SELECT id FROM identity", [], |row| row.get(0))?;
-        match store.get(&OWNER.into()).await {
+        match store.get(&IDENTITY.into()).await {
             Ok(found) => {
                 if found.bytes().await? != ours.as_bytes() {
                     bail!(
@@ -147,7 +147,7 @@ impl Place {
                 }
             }
             Err(object_store::Error::NotFound { .. }) => {
-                store.put(&OWNER.into(), ours.into()).await?;
+                store.put(&IDENTITY.into(), ours.into()).await?;
             }
             Err(error) => return Err(error.into()),
         }

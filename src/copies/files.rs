@@ -20,7 +20,7 @@ pub(super) fn has_saved(database: &Path) -> rusqlite::Result<bool> {
     db::connect(database)?.query_row("SELECT EXISTS (SELECT 1 FROM change)", [], |row| row.get(0))
 }
 
-pub(super) fn snapshot(database: &Path, to: &Path) -> anyhow::Result<()> {
+pub(super) fn vacuum_into(database: &Path, to: &Path) -> anyhow::Result<()> {
     let partial = to.with_extension("partial");
     remove(&partial)?;
     let name = partial.to_str().context("the data folder is not UTF-8")?;
@@ -65,7 +65,7 @@ pub(super) fn unpack(from: &Path, to: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-pub(super) fn lines_in_sound(path: &Path) -> anyhow::Result<i64> {
+pub(super) fn checked_line_count(path: &Path) -> anyhow::Result<i64> {
     let copy = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     let found: String = copy.query_row("PRAGMA integrity_check(1)", [], |row| row.get(0))?;
     if found != "ok" {

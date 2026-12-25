@@ -185,7 +185,7 @@ fn keep_here(data: &Path, database: &Path) -> anyhow::Result<()> {
     }
     let now = folder.join(format!("{}.db", today()));
     if !now.exists() && files::has_saved(database)? {
-        files::snapshot(database, &now)?;
+        files::vacuum_into(database, &now)?;
     }
     Ok(())
 }
