@@ -54,6 +54,7 @@ async fn ask(State(app): State<App>, visitor: Visitor) -> Result<Html<String>, F
             @if !others.is_empty() { p { (others.join(" and ")) " will see them too." } }
             div.step {
                 label.pick { "Choose a folder" input id="folder" type="file" webkitdirectory multiple; }
+                noscript { p { "Choosing a folder needs JavaScript. A zip file works without." } }
                 p id="status" role="status" {}
             }
             form.step method="post" action="/import" enctype="multipart/form-data" {

@@ -173,7 +173,7 @@ fn agent(connection: &Listed, subjects: &[String]) -> Markup {
             p.dim { (sees) " · " (used) }
             div.acts {
                 details {
-                    summary { "Change" }
+                    summary aria-label={ "Change " (connection.agent) " on " (place) } { "Change" }
                     form method="post" action=(action) {
                         label { "Name, as shown with what it saves from now on" input name="name" value=(connection.agent) required maxlength="40"; }
                         (subject_choice(subjects, connection.limits.as_deref()))
@@ -181,7 +181,7 @@ fn agent(connection: &Listed, subjects: &[String]) -> Markup {
                     }
                 }
                 details {
-                    summary { "Disconnect" }
+                    summary aria-label={ "Disconnect " (connection.agent) " on " (place) } { "Disconnect" }
                     form method="post" action={ (action) "/disconnect" } {
                         p { (connection.agent) " stops reading and saving at once. What it saved stays." }
                         button.danger { "Disconnect " (connection.agent) }
@@ -238,7 +238,7 @@ fn member(person: &Person, local: bool) -> Markup {
         div.acts {
             @if !local {
                 details {
-                    summary { "New link" }
+                    summary aria-label={ "New link for " (name) } { "New link" }
                     form method="post" action={ (base) "/link" } {
                         p { "For when " (name) " has lost their passkey. The link signs them in, and they add a new one on this page." }
                         button.primary { "Make a link" }
@@ -246,7 +246,7 @@ fn member(person: &Person, local: bool) -> Markup {
                 }
             }
             details {
-                summary { "Remove" }
+                summary aria-label={ "Remove " (name) } { "Remove" }
                 form method="post" action={ (base) "/remove" } {
                     p { (name) " is signed out and their agents are cut off at once. What they saved about themselves is erased. What they shared stays, under their name. This cannot be undone." }
                     button.danger { "Remove " (name) }
@@ -277,7 +277,7 @@ fn you(account: &Account) -> Markup {
                         }
                         div.acts {
                             details {
-                                summary { "Remove" }
+                                summary aria-label={ "Remove the passkey of " (passkey.made_at.full_date()) } { "Remove" }
                                 form method="post" action="/access/passkeys/remove" {
                                     input type="hidden" name="id" value=(passkey.id);
                                     p {

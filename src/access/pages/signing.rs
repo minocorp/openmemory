@@ -58,6 +58,7 @@ fn passkey_form(
         form method="post" action=(action) data-passkey=(kind) data-start=(start) data-next=(next) {
             (fields)
             button.primary { (button) }
+            noscript { p { "Passkeys need JavaScript, and this browser has it switched off." } }
             p.failure role="alert" {}
         }
     }

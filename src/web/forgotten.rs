@@ -6,7 +6,7 @@ use serde::Deserialize;
 use crate::access::browsers::Visitor;
 use crate::app::App;
 use crate::failure::Failure;
-use crate::memory::{Event, State as Holding, View};
+use crate::memory::{Event, Line, State as Holding, View};
 use crate::told::{date, title, value};
 use crate::web::long::Paged;
 use crate::web::page::{Frame, page};
@@ -67,7 +67,7 @@ pub(super) async fn show(
                             small { "Forgotten by " (event.change.agent) ", " (date(event.change.at)) }
                         }
                         @if view.may_turn(event.change.id) {
-                            (undo_button(event.change.id, "Restore", "what was forgotten"))
+                            (undo_button(event.change.id, "Restore", &about(&event.forgot)))
                         }
                     }
                 }
@@ -77,4 +77,15 @@ pub(super) async fn show(
         Ok(page(Frame::titled("Forgotten"), content))
     })
     .await
+}
+
+// What a button brings back, for whoever hears it instead of seeing it.
+fn about(lines: &[&Line]) -> String {
+    let first = lines.first().map_or_else(String::new, |line| {
+        format!("{} {}", title(&line.subject), line.label)
+    });
+    match lines.len() {
+        0 | 1 => first,
+        count => format!("{first} and {} more", count - 1),
+    }
 }

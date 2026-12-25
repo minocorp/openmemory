@@ -231,7 +231,7 @@ async fn what_somebody_typed_is_never_lost() -> Outcome {
 
     let late = [("id", &*id), ("text", "1 KRW"), ("why", "")];
     assert!(mino.post("/fix", &late).await?.says("You wrote: 1 KRW"));
-    memory.database()?.execute("DELETE FROM session", [])?;
+    memory.database()?.execute("DELETE FROM browser", [])?;
     let out = mino.post("/fix", &fix).await?;
     assert!(out.says("signed out") && out.says("480,000 KRW") && out.says("a new year"));
     Ok(())
