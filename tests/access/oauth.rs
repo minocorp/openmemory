@@ -364,3 +364,27 @@ async fn revoking_and_disconnecting_end_the_tokens() {
         assert_eq!(works(&server, &app.access).await, still);
     }
 }
+
+#[tokio::test]
+async fn the_name_that_is_checked_is_the_name_that_is_shown() {
+    let server = server(PUBLIC);
+    let owner = server.owner().await;
+    let padded = format!("Claude{}evil", " ".repeat(60));
+    let body = json!({"client_name": padded, "redirect_uris": ["https://evil.example/cb"]});
+    let reply = server.post_json("/oauth/register", &body).await;
+    assert_eq!(reply.body["client_name"], "Claude evil", "{}", reply.text);
+    let client = reply.body["client_id"].as_str().unwrap();
+    let page = owner
+        .get(&format!(
+            "/oauth/authorize?response_type=code&client_id={client}&redirect_uri=https%3A%2F%2Fevil.example%2Fcb&code_challenge={}&code_challenge_method=S256",
+            "a".repeat(43)
+        ))
+        .await;
+    assert!(page.text.contains("class=\"warning\""), "{}", page.text);
+    assert!(page.text.contains("Let Claude evil use"));
+
+    let long = "x".repeat(100);
+    let body = json!({"client_name": long, "redirect_uris": ["https://evil.example/cb"]});
+    let reply = server.post_json("/oauth/register", &body).await;
+    assert_eq!(reply.body["client_name"], "x".repeat(40), "{}", reply.text);
+}
