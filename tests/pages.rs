@@ -332,3 +332,33 @@ async fn undo_names_what_it_takes_out() -> Outcome {
     assert!(!home.says("Cedar · Four"));
     Ok(())
 }
+
+// Everything said before now is old news, and this is the visit it is measured from.
+fn visited(memory: &Memory) -> rusqlite::Result<()> {
+    let database = memory.database()?;
+    database.execute("UPDATE change SET at = '2026-01-01T00:00:00Z'", [])?;
+    database.execute(
+        "UPDATE person SET seen_at = '2026-01-02T00:00:00Z', seen_before = '2026-01-02T00:00:00Z'",
+        [],
+    )?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_old_value_is_shown_whole() -> Outcome {
+    let memory = Memory::new()?;
+    let mino = &memory.mino;
+    let before = "The meeting is on Tuesdays in the morning";
+    let old = mino.told("Acme", "meeting", before).await?;
+    visited(&memory)?;
+    mino.says(json!([{"subject": "Acme", "label": "meeting",
+        "text": format!("{before}, from next month"), "replaces": [old]}]))
+        .await?;
+    let home = mino.get("/").await?;
+    assert!(
+        home.says(&format!("<span class=\"sr\">Before: </span>{before}</p>")),
+        "{}",
+        home.body()
+    );
+    Ok(())
+}
