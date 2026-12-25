@@ -37,6 +37,11 @@ copied() {
   docker run --rm -v "$name-copies:/copies" alpine test -s /copies/memory/latest.db.gz
 }
 
+# A folder that belongs to somebody else, as on a cluster, is no reason not to start.
+docker run -d --name "$name" --tmpfs /data:mode=1777 "$image" > /dev/null
+await healthy
+docker rm -f "$name" > /dev/null
+
 serve
 await healthy
 await linked

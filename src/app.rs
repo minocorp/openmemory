@@ -82,7 +82,11 @@ impl App {
 // Also a folder and a database that were there before are closed to everybody else.
 fn keep_private(data: &Path, database: &Path) -> io::Result<()> {
     DirBuilder::new().recursive(true).mode(0o700).create(data)?;
-    set_permissions(data, Permissions::from_mode(0o700))?;
+    // A folder that a server was given may belong to somebody else, who then says who enters it.
+    match set_permissions(data, Permissions::from_mode(0o700)) {
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {}
+        done => done?,
+    }
     // SQLite gives the files beside the database its mode.
     OpenOptions::new()
         .append(true)
