@@ -83,7 +83,7 @@ fn a_question_in_korean_finds_the_line_despite_particles() {
 }
 
 #[test]
-fn a_memory_of_thousands_stays_within_its_room() {
+fn what_stands_in_front_of_a_session_stays_small_when_the_memory_is_large() {
     let desk = Desk::new();
     let lines: Vec<Value> = (0..300)
         .map(|n| json!({"subject": format!("client {n}"), "label": "fee", "text": format!("{n} EUR a month")}))
