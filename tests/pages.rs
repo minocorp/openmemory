@@ -289,3 +289,46 @@ async fn the_import_page_says_who_will_see_the_notes() -> Outcome {
     assert!(shared.says("Dana will see them too"), "{}", shared.body());
     Ok(())
 }
+
+#[tokio::test]
+async fn undo_names_what_it_takes_out() -> Outcome {
+    let memory = Memory::new()?;
+    let mino = &memory.mino;
+    mino.says(json!([
+        {"subject": "Acme", "label": "fee", "text": "450,000 KRW"},
+        {"subject": "Acme", "label": "contact", "text": "Ms Park"},
+    ]))
+    .await?;
+    mino.says(json!([
+        {"subject": "Cedar", "label": "one", "text": "1"},
+        {"subject": "Cedar", "label": "two", "text": "2"},
+        {"subject": "Cedar", "label": "three", "text": "3"},
+        {"subject": "Cedar", "label": "four", "text": "4"},
+        {"subject": "Cedar", "label": "five", "text": "5"},
+    ]))
+    .await?;
+    let home = mino.get("/changes").await?;
+    assert!(home.says("Undo, also Contact<"), "{}", home.body());
+    assert!(home.says("Undo, also Fee<"));
+    assert!(home.says("and 3 more<"));
+
+    let change: i64 = memory.database()?.query_row(
+        "SELECT change FROM line WHERE subject = 'Cedar' LIMIT 1",
+        [],
+        |row| row.get(0),
+    )?;
+    let undone = mino
+        .post("/undo", &[("change", &change.to_string())])
+        .await?;
+    let home = mino.get(&undone.location).await?;
+    for named in [
+        "Cedar · One: 1",
+        "Cedar · Two: 2",
+        "Cedar · Three: 3",
+        "and 2 more",
+    ] {
+        assert!(home.says(named), "{named}: {}", home.body());
+    }
+    assert!(!home.says("Cedar · Four"));
+    Ok(())
+}

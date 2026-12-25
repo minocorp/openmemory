@@ -9,17 +9,18 @@ use crate::clock::Moment;
 use crate::copies;
 use crate::failure::Failure;
 use crate::memory::{ChangeId, Line, Turn, WEB};
-use crate::told::{date, title, told};
+use crate::told::{capitalized, date, title, told, value};
 use crate::web::changed::changed;
 use crate::web::long::some_then_more;
 use crate::web::news::News;
 use crate::web::page::{Frame, page};
-use crate::web::pieces::{fact, label_of, link, plural, turn_button, undo_button};
+use crate::web::pieces::{cut, fact, label_of, link, plural, turn_button, undo_button};
 use crate::web::rest::Rest;
 use crate::web::{Screen, first, forgotten, screen, search};
 
 const CHANGED: (usize, usize) = (8, 30);
 const NEW: (usize, usize) = (5, 30);
+const NAMED: usize = 3;
 
 #[derive(Debug, Deserialize)]
 pub(super) struct Asked {
@@ -150,6 +151,11 @@ fn notice(screen: &Screen<'_>, done: ChangeId) -> Markup {
         return Markup::default();
     };
     let change = event.change;
+    let (notes, gone): (Vec<&&Line>, Vec<&&Line>) = event
+        .added
+        .iter()
+        .filter(|line| line.forgotten_by.is_none())
+        .partition(|line| line.is_note());
     let whose = if &*change.agent == WEB {
         "Your change".to_owned()
     } else {
@@ -160,8 +166,15 @@ fn notice(screen: &Screen<'_>, done: ChangeId) -> Markup {
             span {
                 b { @if change.undone { "Undone." } @else { "Put back." } }
                 " " (whose) " from " (date(change.at))
-                @if change.undone { " is out of memory. Everything else stays." }
-                @else { " is in memory again." }
+                @if change.undone {
+                    " is out of memory. Everything else stays."
+                    @for line in gone.iter().take(NAMED) {
+                        br;
+                        (title(&line.subject)) " · " (capitalized(&line.label)) ": " (cut(value(line), 80).0)
+                    }
+                    @if gone.len() > NAMED { br; "and " (gone.len() - NAMED) " more" }
+                    @if !notes.is_empty() { br; (plural(notes.len(), "file")) " brought in" }
+                } @else { " is in memory again." }
             }
             @if view.may_turn(done) {
                 @if change.undone {
@@ -176,7 +189,7 @@ fn notice(screen: &Screen<'_>, done: ChangeId) -> Markup {
 
 pub(super) fn undo_of(news: &News<'_>, line: &Line) -> Markup {
     html! {
-        @if let Some(label) = news.undo(line.change) {
+        @if let Some(label) = news.undo(line) {
             (undo_button(line.change, &label, &format!("{} {}", title(&line.subject), line.label)))
         }
     }
