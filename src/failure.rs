@@ -1,9 +1,14 @@
+use axum::Extension;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 
+// Goes with the reply, for the pages to say it in their own way.
+#[derive(Debug, Clone)]
+pub(crate) struct Refusal(pub(crate) String);
+
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Failure {
-    #[error("not found")]
+    #[error("there is nothing here")]
     NotFound,
     #[error("{0}")]
     Refused(&'static str),
@@ -33,6 +38,7 @@ impl IntoResponse for Failure {
                 StatusCode::INTERNAL_SERVER_ERROR
             }
         };
-        (status, self.to_string()).into_response()
+        let text = self.to_string();
+        (status, Extension(Refusal(text.clone())), text).into_response()
     }
 }

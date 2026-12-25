@@ -7,7 +7,7 @@ use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::header::{ACCEPT, AUTHORIZATION};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use axum::middleware::from_fn_with_state;
+use axum::middleware::{from_fn, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get, post};
 use axum::{Json, Router};
@@ -67,6 +67,8 @@ pub fn router(app: App) -> Router {
         ))
         // A large upload over a slow line takes longer than any other request may.
         .merge(uploads)
+        .fallback(|| async { Failure::NotFound })
+        .layer(from_fn(web::refusals))
         .layer(from_fn_with_state(app.clone(), access::limits::enforce))
         .layer(from_fn_with_state(app.clone(), access::headers::apply))
         .layer(compression)

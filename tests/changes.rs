@@ -217,3 +217,39 @@ async fn undo_names_what_it_takes_out() -> Outcome {
     assert!(!home.says("Cedar · Four"));
     Ok(())
 }
+
+#[tokio::test]
+async fn what_somebody_typed_is_never_lost() -> Outcome {
+    let memory = Memory::new()?;
+    let mino = &memory.mino;
+    let fee = mino.told("Acme", "fee", "450,000 KRW").await?;
+    let id = fee.to_string();
+    let fix = [("id", &*id), ("text", "480,000 KRW"), ("why", "a new year")];
+    mino.post("/fix", &fix).await?;
+    let again = mino.post("/fix", &fix).await?;
+    assert_eq!(again.location, "/s?name=Acme", "a form sent twice is done");
+
+    let late = [("id", &*id), ("text", "1 KRW"), ("why", "")];
+    assert!(mino.post("/fix", &late).await?.says("You wrote: 1 KRW"));
+    memory.database()?.execute("DELETE FROM session", [])?;
+    let out = mino.post("/fix", &fix).await?;
+    assert!(out.says("signed out") && out.says("480,000 KRW") && out.says("a new year"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_line_added_twice_by_one_form_is_there_once() -> Outcome {
+    let memory = Memory::new()?;
+    let form = [
+        Part::Text("subject", "Acme"),
+        Part::Text("label", "fee"),
+        Part::Text("text", "38 EUR"),
+    ];
+    memory.mino.upload("/add", &form).await?;
+    memory.mino.upload("/add", &form).await?;
+    let lines: i64 = memory
+        .database()?
+        .query_row("SELECT count(*) FROM line", [], |row| row.get(0))?;
+    assert_eq!(lines, 1);
+    Ok(())
+}

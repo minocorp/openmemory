@@ -10,6 +10,7 @@ use crate::memory::{
     secret_in, spelled,
 };
 use crate::web::pieces::link;
+use crate::web::unsaved::{signed_out, unsaved};
 use crate::web::{Screen, record, screen};
 
 // What a person typed, as it is stored.
@@ -75,20 +76,29 @@ pub(super) struct Fix {
 
 pub(super) async fn fix(
     State(app): State<App>,
-    visitor: Visitor,
+    visitor: Option<Visitor>,
     Form(form): Form<Fix>,
 ) -> Result<Response, Failure> {
+    let (text, why) = (typed(&form.text), typed(&form.why));
+    let Some(visitor) = visitor else {
+        return Ok(signed_out(&[&text, &why]).into_response());
+    };
     screen(app, visitor, move |screen| {
         let id = LineId(form.id);
-        let line = screen.view.get(id).ok_or(Failure::NotFound)?;
-        let (text, why) = (typed(&form.text), typed(&form.why));
+        let Some(line) = screen.view.get(id) else {
+            let problem = "The line you were correcting is gone.";
+            let home = ("/", "Open the memory");
+            return Ok(unsaved(problem, &[&text, &why], home).into_response());
+        };
         if let Some(secret) = secret_in(&format!("{}: {text}\n{why}", line.label)) {
             let problem = format!("Not saved: this looks like {secret}.");
             return Ok(record::refused(&screen, &line.subject, &problem)?.into_response());
         }
         let still_there = write(&screen, |writing| {
             let Some(old) = standing(writing, id) else {
-                return Ok(false);
+                // The same form sent twice has done its work the first time.
+                let now = writing.view().successors(line);
+                return Ok(now.iter().any(|line| line.text == text));
             };
             if text.is_empty() || (text == old.text && why == old.why.as_deref().unwrap_or("")) {
                 return Ok(true);

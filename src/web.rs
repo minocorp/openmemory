@@ -17,20 +17,24 @@ mod pieces;
 mod record;
 mod rest;
 mod search;
+mod unsaved;
 mod upload;
 
 use axum::Router;
 use axum::extract::{Request, State};
 use axum::http::Method;
-use axum::http::header::ORIGIN;
+use axum::http::header::{ACCEPT, ORIGIN};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
+use maud::html;
 
 use crate::access::browsers::Visitor;
 use crate::app::App;
-use crate::failure::Failure;
+use crate::failure::{Failure, Refusal};
 use crate::memory::{View, Viewer};
+use crate::told::capitalized;
+use crate::web::page::{Frame, page};
 
 pub(crate) fn router() -> Router<App> {
     Router::new()
@@ -54,6 +58,32 @@ pub(crate) fn uploads() -> Router<App> {
     Router::new()
         .route("/add", add::add_route())
         .route("/import", import::route())
+}
+
+// A browser that is refused gets a page with a way back, a script the sentence alone.
+pub(crate) async fn refusals(request: Request, next: Next) -> Response {
+    let browser = request
+        .headers()
+        .get(ACCEPT)
+        .and_then(|accept| accept.to_str().ok())
+        .is_some_and(|accept| accept.contains("text/html"));
+    let reply = next.run(request).await;
+    match reply.extensions().get::<Refusal>() {
+        Some(Refusal(text)) if browser => {
+            let frame = Frame {
+                title: Some("Not done"),
+                ..Frame::default()
+            };
+            let content = html! {
+                div.first {
+                    h1 { (capitalized(text)) }
+                    div.line { a.button href="/" { "Open the memory" } }
+                }
+            };
+            (reply.status(), page(frame, content)).into_response()
+        }
+        _ => reply,
+    }
 }
 
 // Only the pages served here may change anything.
