@@ -8,7 +8,7 @@ use anyhow::Context;
 
 use crate::access::people;
 use crate::app::App;
-use crate::memory::{ChangeId, IMPORT, LineId, Memory, NewLine, Viewer, composed, secret_in};
+use crate::memory::{ChangeId, IMPORT, LineId, Memory, NewLine, Viewer, one_line, secret_in};
 
 pub(crate) use sources::{Spool, folder, zipped};
 
@@ -72,7 +72,7 @@ fn clean(path: &str) -> String {
         .split(['/', '\\'])
         .filter(|part| !matches!(*part, "" | "." | ".."))
         .collect();
-    composed(&parts.join("/"))
+    one_line(&parts.join("/"))
 }
 
 fn label(path: &str) -> &str {

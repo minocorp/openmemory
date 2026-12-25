@@ -5,9 +5,10 @@ use std::time::Duration;
 use anyhow::Context;
 use axum::body::Body;
 use axum::extract::{Request, State};
-use axum::http::StatusCode;
+use axum::http::header::AUTHORIZATION;
+use axum::http::{HeaderMap, StatusCode};
 use axum::middleware::from_fn_with_state;
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get, post};
 use axum::{Json, Router};
 use tokio::net::TcpListener;
@@ -70,10 +71,25 @@ pub fn router(app: App) -> Router {
 
 async fn hook(
     State(app): State<App>,
-    caller: Caller,
+    headers: HeaderMap,
+    caller: Result<Caller, Response>,
     Json(event): Json<Event>,
-) -> Result<String, Failure> {
-    app.run(move |app| app.agents().hook(&caller, &event)).await
+) -> Result<Response, Failure> {
+    let caller = match caller {
+        Ok(caller) => caller,
+        // The hook can only tell its agent what comes with a success.
+        Err(refused)
+            if refused.status() == StatusCode::UNAUTHORIZED
+                && headers.contains_key(AUTHORIZATION) =>
+        {
+            return Ok(event.refused().into_response());
+        }
+        Err(refused) => return Ok(refused),
+    };
+    let answer = app
+        .run(move |app| app.agents().hook(&caller, &event))
+        .await?;
+    Ok(answer.into_response())
 }
 
 async fn health(State(app): State<App>) -> Result<Response, Failure> {

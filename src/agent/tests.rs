@@ -315,11 +315,13 @@ fn a_memory_of_thousands_stays_within_its_room() {
     let lines: Vec<Value> = (0..300)
         .map(|n| json!({"subject": format!("client {n}"), "label": "fee", "text": format!("{n} EUR a month")}))
         .collect();
-    desk.call(
-        &Desk::caller(desk.mino, None),
-        "remember",
-        json!({"lines": lines}),
-    );
+    for lines in lines.chunks(200) {
+        desk.call(
+            &Desk::caller(desk.mino, None),
+            "remember",
+            json!({"lines": lines}),
+        );
+    }
     let start =
         json!({"hook_event_name": "SessionStart", "session_id": "a", "cwd": "/work/client 7"});
     let front = desk.hook(desk.mino, start);

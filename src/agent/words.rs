@@ -12,6 +12,9 @@ If no MEMORY block stands in front of this conversation, call recall without a q
 pub(super) const REMINDER: &str = "\
 Memory: if this message tells you anything to keep (a fact, change, decision, reason, preference, or where unfinished work stands), even in passing or with nothing to do about it, call remember before you finish. If not, do not mention memory.";
 
+pub(super) const DISCONNECTED: &str = "\
+This agent was disconnected from the user's memory on its web page: nothing can be read or saved there. If there is something to remember, tell the user that it was NOT saved because of that.";
+
 pub(super) const REMEMBER: &str = "remember";
 pub(super) const RECALL: &str = "recall";
 pub(super) const FORGET: &str = "forget";

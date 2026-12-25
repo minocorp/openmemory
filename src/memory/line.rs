@@ -39,6 +39,8 @@ pub(crate) const ME: &str = "me";
 pub(crate) const TEAM: &str = "team";
 pub(crate) const WEB: &str = "web";
 pub(crate) const IMPORT: &str = "import";
+// What a line says once something ended on a page and nothing took its place.
+pub(crate) const ENDED: &str = "no longer true";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum State {
@@ -84,6 +86,10 @@ impl Deref for Line {
 impl Line {
     pub(crate) fn is_note(&self) -> bool {
         &*self.agent == IMPORT
+    }
+
+    pub(crate) fn only_ends(&self) -> bool {
+        &*self.agent == WEB && self.text == ENDED
     }
 
     pub(crate) fn is_now(&self) -> bool {

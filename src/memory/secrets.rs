@@ -30,6 +30,9 @@ static WHOSE: LazyLock<Option<Regex>> =
     LazyLock::new(|| regex(r"(?i)^\s+(?:for|to|of)\s+[\w .'-]{1,30}?(?P<then>\s*(?:\bis\b|=|:))"));
 static STATED: LazyLock<Option<Regex>> =
     LazyLock::new(|| regex(r"(?i)^\s*(?:is\b|=|:|은|는|이|가)"));
+// "현관 비번 4821", but not "비밀번호 2024년".
+static DOOR_CODE: LazyLock<Option<Regex>> =
+    LazyLock::new(|| regex(r"^\s*\d{4,}[*#]?(?:$|[^\p{L}\d])"));
 static VALUE: LazyLock<Option<Regex>> = LazyLock::new(|| regex(r#"^\s*["'`]?(?P<word>[!-~]{4,})"#));
 
 pub(crate) fn secret_in(text: &str) -> Option<&'static str> {
@@ -79,6 +82,9 @@ fn states_password(text: &str) -> bool {
         }
         let verb = stated.find(rest);
         let after = verb.map_or(rest, |verb| rest.get(verb.end()..).unwrap_or_default());
+        if !name.as_str().is_ascii() && DOOR_CODE.as_ref().is_some_and(|code| code.is_match(rest)) {
+            return true;
+        }
         value
             .captures(after)
             .and_then(|found| found.name("word"))
@@ -118,6 +124,8 @@ mod tests {
             "password for the staging box: tr0ub4dor",
             "비밀번호는 abcd1234",
             "와이파이 비번 qwer1234!",
+            "현관 비번 4821#",
+            "현관 비번 4821",
         ] {
             assert!(secret_in(text).is_some(), "{text}");
         }
@@ -132,6 +140,7 @@ mod tests {
             "tracking number 6123 4567 8901 2345",
             "Reset the password every 90 days",
             "비밀번호는 매달 바꾼다",
+            "비밀번호 2024년 정책",
             "450,000 KRW",
         ] {
             assert_eq!(secret_in(text), None, "{text}");

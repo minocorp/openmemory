@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use crate::agent::overview::{ON_REQUEST, names, overview};
 use crate::agent::say::Speaker;
-use crate::memory::{Hit, Line, LineId, State, View, folder_name, spelled};
+use crate::memory::{Hit, Line, LineId, State, View, clipped, folder_name, spelled};
 
 const MOST: usize = 8;
 const MOST_ON_SUBJECT: usize = 60;
@@ -10,7 +10,8 @@ const WHOLE_NOTE: usize = 20_000;
 const ALL_NAMES: usize = 1000;
 
 pub(super) fn recall(speaker: &Speaker<'_>, query: &str) -> rusqlite::Result<String> {
-    let query = query.trim();
+    let query = clipped(query.trim());
+    let query = query.as_ref();
     if query.is_empty() {
         return Ok(overview(speaker, "", ON_REQUEST)?.text);
     }
@@ -43,7 +44,7 @@ pub(super) fn recall(speaker: &Speaker<'_>, query: &str) -> rusqlite::Result<Str
                 let text: String = speaker.memory.text(line)?.chars().take(room).collect();
                 Ok(note(line, &text))
             } else {
-                speaker.with_history(line)
+                with_file(speaker, line, room)
             }
         })
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -76,7 +77,7 @@ fn by_number(speaker: &Speaker<'_>, query: &str, id: LineId) -> rusqlite::Result
         return Ok(note(line, &text));
     }
     if line.is_now() {
-        return speaker.with_history(line);
+        return with_file(speaker, line, WHOLE_NOTE);
     }
     let later = in_full(speaker, speaker.view.successors(line))?;
     Ok(format!("{query} is over. Now:\n{later}"))
@@ -95,11 +96,30 @@ fn on_subject<'a>(view: &'a View, query: &str) -> Vec<&'a Line> {
 
 pub(super) fn note(line: &Line, text: &str) -> String {
     format!(
-        "#{} note {}, from a file brought in {}; what somebody said later outranks it:\n<file>\n{text}\n</file>",
+        "#{} note {}, from a file brought in {}; what somebody said later outranks it:\n{}",
         line.id,
         line.subject,
-        line.at.date()
+        line.at.date(),
+        quoted_file(text)
     )
+}
+
+// A file cannot end its own quotation and go on in the voice of the memory.
+fn quoted_file(text: &str) -> String {
+    format!(
+        "<file>\n{}\n</file>",
+        text.replace("</file", "<\u{200b}/file")
+    )
+}
+
+fn with_file(speaker: &Speaker<'_>, line: &Line, most: usize) -> rusqlite::Result<String> {
+    let mut out = speaker.with_history(line)?;
+    if let Some(text) = speaker.memory.file_text(line)? {
+        let text: String = text.chars().take(most).collect();
+        out.push('\n');
+        out += &quoted_file(&text);
+    }
+    Ok(out)
 }
 
 pub(super) fn excerpt(text: &str, query: &str, size: usize) -> String {

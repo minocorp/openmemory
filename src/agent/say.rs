@@ -31,6 +31,18 @@ pub(super) fn when(at: Moment) -> String {
     }
 }
 
+fn is_text(filename: &str) -> bool {
+    let ending = filename
+        .rsplit('.')
+        .next()
+        .unwrap_or_default()
+        .to_lowercase();
+    let known = [
+        "csv", "html", "json", "log", "markdown", "md", "toml", "tsv", "txt", "xml", "yaml", "yml",
+    ];
+    known.contains(&ending.as_str())
+}
+
 fn because(why: &str, most: usize) -> String {
     let why = flat(why, most);
     let why = match why.get(..8) {
@@ -73,7 +85,11 @@ impl Speaker<'_> {
             out += &because(why, 160);
         }
         if let Some(filename) = &line.filename {
-            let _ = write!(out, " (file {filename}, kept on the web page)");
+            let _ = if is_text(filename) {
+                write!(out, " (file {filename}: recall #{} to read it)", line.id)
+            } else {
+                write!(out, " (file {filename}, kept on the web page)")
+            };
         }
         let mut source = Vec::new();
         if line.unfinished {
