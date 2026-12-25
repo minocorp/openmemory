@@ -33,16 +33,25 @@ pub(super) async fn front(
     visitor: Visitor,
     Query(asked): Query<Asked>,
 ) -> Result<Html<String>, Failure> {
+    let owner = visitor.owner;
     screen(app, visitor, move |screen| {
+        // Without a time zone of its own the server dates everything in UTC.
+        let utc = owner
+            && screen.app.config().setting("TZ").is_none()
+            && Moment::now().local().offset().seconds() == 0;
         match asked.q.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
             Some(query) => search::results(&screen, query),
-            None => home(screen, asked.done.map(ChangeId)),
+            None => home(screen, asked.done.map(ChangeId), utc),
         }
     })
     .await
 }
 
-fn home(mut screen: Screen<'_>, done: Option<ChangeId>) -> Result<Html<String>, Failure> {
+fn home(
+    mut screen: Screen<'_>,
+    done: Option<ChangeId>,
+    utc: bool,
+) -> Result<Html<String>, Failure> {
     let since = screen.app.memory().visit(screen.view.person())?;
     screen.view = screen.app.memory().view(&screen.viewer)?;
     let view = &screen.view;
@@ -63,6 +72,12 @@ fn home(mut screen: Screen<'_>, done: Option<ChangeId>) -> Result<Html<String>, 
                 div.note role="alert" { (warning) }
             }
             @if let Some(done) = done { (notice(&screen, done)) }
+            // Shown by the script when the browser is in another time zone.
+            @if utc {
+                div.note hidden data-utc {
+                    span { "Dates here are in UTC. For your own time, set " code { "TZ=" span data-zone { "Area/City" } } " in openmemory.env in the server's data folder and restart it." }
+                }
+            }
             @if let Some(since) = since {
                 h1 { (headline(&news)) }
                 p.dim {
@@ -90,6 +105,7 @@ fn home(mut screen: Screen<'_>, done: Option<ChangeId>) -> Result<Html<String>, 
     let frame = Frame {
         query: Some(""),
         footer: Some(footer),
+        script: utc,
         ..Frame::default()
     };
     Ok(page(frame, content))

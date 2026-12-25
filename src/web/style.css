@@ -95,6 +95,7 @@ input[type=file]{border:0;padding:6px 0;font-weight:400;font-size:14px;backgroun
 .first>.dim{font-size:14px;margin-bottom:6px}
 .step{border:1px solid var(--rule);border-radius:14px;padding:14px 18px;margin-bottom:12px}
 .say{display:flex;gap:14px;align-items:center;justify-content:space-between;font-size:17px;font-weight:600}
+[hidden]{display:none!important}
 .note{background:var(--soft);border-radius:10px;padding:10px 16px;margin-bottom:14px;display:flex;gap:14px;align-items:center;justify-content:space-between}
 @media(min-width:761px){.jump{display:none}}
 @media(max-width:760px){

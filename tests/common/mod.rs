@@ -111,6 +111,14 @@ impl Memory {
         Self::enter(&self.app, self.folder.path(), name, false)
     }
 
+    // The same person at the same memory, opened anew.
+    pub(crate) fn on(&self, app: &App) -> Person {
+        Person {
+            router: router(app.clone()),
+            ..self.mino.clone()
+        }
+    }
+
     // Every byte of every file in the data folder.
     pub(crate) fn bytes_hold(&self, words: &str) -> Result<Vec<PathBuf>, Box<dyn Error>> {
         let mut found = Vec::new();
