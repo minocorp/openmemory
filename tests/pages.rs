@@ -403,3 +403,22 @@ async fn files_stand_once_on_the_home_page() -> Outcome {
     assert!(later.says("3 files in all"));
     Ok(())
 }
+
+#[tokio::test]
+async fn a_hit_on_an_old_value_shows_it_under_what_holds() -> Outcome {
+    let memory = Memory::new()?;
+    let mino = &memory.mino;
+    let old = mino.told("Hanbit", "contact", "Seoyeon Park").await?;
+    mino.says(
+        json!([{"subject": "Hanbit", "label": "contact", "text": "Jiho Kim", "replaces": [old]}]),
+    )
+    .await?;
+    let found = mino.get("/?q=seoyeon").await?;
+    assert!(
+        found.says("Was: <mark>Seoyeon</mark> Park"),
+        "{}",
+        found.body()
+    );
+    assert!(!mino.get("/?q=jiho").await?.says("Was: "));
+    Ok(())
+}
