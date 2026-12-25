@@ -75,14 +75,14 @@ pub(super) fn overview(
         .rev()
         .filter(|line| !line.is_note() && !line.only_ends())
         .collect();
-    let names: HashSet<String> = lines
+    let known_folders: HashSet<String> = lines
         .iter()
         .map(|line| folder_name(&line.subject))
         .collect();
     let here = folder
         .rsplit(['/', '\\'])
         .map(spelled)
-        .find(|part| !part.is_empty() && names.contains(part));
+        .find(|part| !part.is_empty() && known_folders.contains(part));
     let is_here = |line: &Line| here.as_ref() == Some(&folder_name(&line.subject));
     let (ways, rest): (Vec<&Line>, Vec<&Line>) = lines.iter().partition(|line| is_way(view, line));
     let (work, rest): (Vec<&Line>, Vec<&Line>) = rest.iter().partition(|line| line.unfinished);
@@ -103,16 +103,16 @@ pub(super) fn overview(
     let for_work = budget.reserve(&work, 220)?;
     let for_local = budget.reserve(&local, 170)?;
     let share = budget.left.saturating_sub(for_work + for_local + 190);
-    let mut own = budget.take(&ways, share.min(400))?;
-    let more = labels(&ways, &budget.shown);
-    budget.left = budget.left.saturating_sub(tokens(&more));
+    let mut shown_ways = budget.take(&ways, share.min(400))?;
+    let unshown_ways = labels(&ways, &budget.shown);
+    budget.left = budget.left.saturating_sub(tokens(&unshown_ways));
     let share = budget.left.saturating_sub(for_local + 90);
-    let stopped = budget.take(&work, share.min(220))?;
+    let shown_work = budget.take(&work, share.min(220))?;
     let share = budget.left.saturating_sub(260).max(170);
     let share = share.min(budget.left.saturating_sub(90));
-    let near = budget.take(&local, share)?;
+    let shown_local = budget.take(&local, share)?;
     let share = budget.left.saturating_sub(110);
-    let latest = budget.take(&others, share)?;
+    let shown_others = budget.take(&others, share)?;
     let Budget {
         size, left, shown, ..
     } = budget;
@@ -121,37 +121,37 @@ pub(super) fn overview(
     if lines.is_empty() && notes.is_empty() {
         out += "\nNothing is saved yet.";
     }
-    if !own.is_empty() {
+    if !shown_ways.is_empty() {
         let _ = write!(
             out,
             "\n\nHow {} wants things done (do them this way without being asked and without mentioning memory):",
             view.name()
         );
-        own.reverse();
-        for line in own {
+        shown_ways.reverse();
+        for line in shown_ways {
             let _ = write!(out, "\n{}", speaker.line(line, size)?);
         }
     }
-    if !more.is_empty() {
+    if !unshown_ways.is_empty() {
         let _ = write!(
             out,
-            "\nMore of these, by name (recall one before doing that kind of work): {more}"
+            "\nMore of these, by name (recall one before doing that kind of work): {unshown_ways}"
         );
     }
-    if !stopped.is_empty() {
+    if !shown_work.is_empty() {
         out += "\n\nUnfinished:";
-        for line in &stopped {
+        for line in &shown_work {
             let _ = write!(out, "\n{}", speaker.line(line, size)?);
         }
     }
-    if stopped.len() < work.len() {
+    if shown_work.len() < work.len() {
         let _ = write!(
             out,
             "\n{} more unfinished: recall \"unfinished\".",
-            work.len() - stopped.len()
+            work.len() - shown_work.len()
         );
     }
-    let listed: Vec<&Line> = near.into_iter().chain(latest).collect();
+    let listed: Vec<&Line> = shown_local.into_iter().chain(shown_others).collect();
     if !listed.is_empty() {
         out += "\n";
         out += &grouped(speaker, &listed, size);
