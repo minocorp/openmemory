@@ -73,7 +73,7 @@ pub(super) fn overview(
     let lines: Vec<&Line> = view
         .holding()
         .rev()
-        .filter(|line| !line.is_note())
+        .filter(|line| !line.is_note() && !line.only_ends())
         .collect();
     let names: HashSet<String> = lines
         .iter()
@@ -173,10 +173,15 @@ fn heading(view: &View, complete: bool) -> String {
     } else {
         String::new()
     };
-    let part = if complete {
-        "Every saved line is here: answer from it without calling recall."
-    } else {
-        "Part of it is here; recall has the rest."
+    let part = match view.limits() {
+        Some(limits) => format!(
+            "You were only given what is saved about {}. About anything else say that this app was not given it.",
+            limits.join(", ")
+        ),
+        None if complete => {
+            "Every saved line is here: answer from it without calling recall.".to_owned()
+        }
+        None => "Part of it is here; recall has the rest.".to_owned(),
     };
     format!(
         "MEMORY of {name}, {} {}.{whose} {part}",

@@ -6,10 +6,9 @@ use crate::access::browsers::Visitor;
 use crate::app::App;
 use crate::failure::Failure;
 use crate::memory::{
-    Attached, ChangeId, Line, LineId, ME, NewLine, TEAM, Turn, WEB, Writing, composed, secret_in,
-    spelled,
+    Attached, ChangeId, ENDED, Line, LineId, ME, NewLine, TEAM, Turn, WEB, Writing, composed,
+    secret_in, spelled,
 };
-use crate::told::ENDED;
 use crate::web::pieces::link;
 use crate::web::{Screen, record, screen};
 

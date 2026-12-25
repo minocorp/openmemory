@@ -18,16 +18,18 @@ use crate::clock::Moment;
 use crate::db::Db;
 
 pub(crate) use line::{
-    Attached, Change, ChangeId, IMPORT, Line, LineId, ME, NewLine, PersonId, State, TEAM, WEB,
+    Attached, Change, ChangeId, ENDED, IMPORT, Line, LineId, ME, NewLine, PersonId, State, TEAM,
+    WEB,
 };
 pub(crate) use search::Hit;
 pub(crate) use secrets::secret_in;
 use snapshot::Snapshot;
 pub(crate) use view::{Event, View, Viewer};
-pub(crate) use words::{composed, folder_name, spelled};
-pub(crate) use writing::{Turn, Writing, erase_private};
+pub(crate) use words::{clipped, composed, folder_name, one_line, spelled};
+pub(crate) use writing::{NAME, Turn, Writing, erase_private};
 
 const FORGOTTEN_DAYS: i64 = 30;
+const READABLE_BYTES: u64 = 1024 * 1024;
 
 #[derive(Debug)]
 pub(crate) struct Memory {
@@ -77,6 +79,17 @@ impl Memory {
     // One piece at a time, so that neither the memory nor a reader is held for a large file.
     pub(crate) fn copy_file(&self, line: LineId, out: &mut impl Write) -> std::io::Result<()> {
         files::read(&self.db, line, out)
+    }
+
+    // The file kept with a line, if it is text that an agent can read.
+    pub(crate) fn file_text(&self, line: &Line) -> rusqlite::Result<Option<String>> {
+        if line.filename.is_none() || files::size(&self.db.read(), line.id)? > READABLE_BYTES {
+            return Ok(None);
+        }
+        let mut content = Vec::new();
+        self.copy_file(line.id, &mut content)
+            .map_err(files::unreadable)?;
+        Ok(String::from_utf8(content).ok())
     }
 
     // When the person was here before, not counting the last half hour.

@@ -4,8 +4,8 @@ use axum::response::Html;
 use maud::html;
 
 use crate::failure::Failure;
-use crate::memory::{Line, State};
-use crate::told::{ENDED, title};
+use crate::memory::{ENDED, Line, State};
+use crate::told::title;
 use crate::web::Screen;
 use crate::web::home::by_subject;
 use crate::web::long::fold;

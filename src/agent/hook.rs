@@ -6,8 +6,8 @@ use serde::Deserialize;
 use crate::agent::overview::{IN_FRONT, overview};
 use crate::agent::recall::hits;
 use crate::agent::say::{LINE, Speaker};
-use crate::agent::words::REMINDER;
-use crate::memory::{Line, LineId};
+use crate::agent::words::{DISCONNECTED, REMINDER};
+use crate::memory::{Line, LineId, clipped};
 
 const MOST_SESSIONS: usize = 500;
 const MOST_LINES: usize = 5;
@@ -59,6 +59,17 @@ impl Sessions {
     }
 }
 
+impl Event {
+    // What an agent hears that was disconnected on the web page.
+    pub(crate) fn refused(&self) -> &'static str {
+        if self.hook_event_name == "SessionStart" {
+            DISCONNECTED
+        } else {
+            ""
+        }
+    }
+}
+
 pub(super) fn answer(
     speaker: &Speaker<'_>,
     sessions: &Sessions,
@@ -73,13 +84,14 @@ pub(super) fn answer(
         });
         return Ok(front.text);
     }
-    let found = hits(speaker, &event.prompt, usize::MAX)?;
+    let prompt = clipped(&event.prompt);
+    let found = hits(speaker, &prompt, usize::MAX)?;
     let (news, matching, notes) = sessions.with(&event.session_id, last, |session| {
         let mut news: Vec<&Line> = speaker
             .view
             .holding()
             .rev()
-            .filter(|line| Some(line.id) > session.since && !line.is_note())
+            .filter(|line| Some(line.id) > session.since && !line.is_note() && !line.only_ends())
             .filter(|line| !session.shown.contains(&line.id))
             .take(MOST_LINES)
             .collect();
@@ -87,7 +99,7 @@ pub(super) fn answer(
         session.shown.extend(news.iter().map(|line| line.id));
         let matching: Vec<&Line> = found
             .iter()
-            .filter(|hit| !hit.line.is_note())
+            .filter(|hit| !hit.line.is_note() && !hit.line.only_ends())
             .take(2 * MOST_LINES)
             .filter(|hit| hit.cover > 0.2 && !session.shown.contains(&hit.line.id))
             .take(MOST_LINES)

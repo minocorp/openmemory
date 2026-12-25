@@ -9,7 +9,7 @@ use crate::access::passkeys::{self, Stored};
 use crate::access::people::{self, Person};
 use crate::app::App;
 use crate::failure::Failure;
-use crate::told::ENDED;
+use crate::memory::ENDED;
 use crate::web::page::{Frame, page};
 use crate::web::plural;
 

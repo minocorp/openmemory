@@ -7,9 +7,12 @@ use rusqlite::{Connection, params};
 use crate::clock::Moment;
 use crate::memory::files::{self, unreadable};
 use crate::memory::index;
-use crate::memory::line::{Attached, ChangeId, Line, LineId, ME, NewLine, PersonId};
+use crate::memory::line::{Attached, ChangeId, IMPORT, Line, LineId, ME, NewLine, PersonId};
 use crate::memory::snapshot::Snapshot;
 use crate::memory::view::{View, Viewer};
+use crate::memory::words::{one_line, shortened};
+
+pub(crate) const NAME: usize = 200;
 
 #[derive(Debug)]
 pub(crate) struct Writing<'tx> {
@@ -92,8 +95,8 @@ impl<'tx> Writing<'tx> {
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             )?
             .execute(params![
-                new.subject,
-                new.label,
+                shortened(one_line(new.subject), self.longest_name()),
+                shortened(one_line(new.label), NAME),
                 new.text,
                 new.why.filter(|why| !why.is_empty()),
                 new.unfinished,
@@ -101,7 +104,7 @@ impl<'tx> Writing<'tx> {
                 self.agent,
                 Moment::now(),
                 self.change()?,
-                filename,
+                filename.map(one_line),
                 size.map(ZeroBlob),
             ])?;
         let id = LineId(self.tx.last_insert_rowid());
@@ -157,7 +160,13 @@ impl<'tx> Writing<'tx> {
         self.look_again()
     }
 
+    // A file keeps its whole path.
+    fn longest_name(&self) -> usize {
+        if self.agent == IMPORT { 5 * NAME } else { NAME }
+    }
+
     pub(crate) fn rename(&mut self, from: &str, to: &str) -> rusqlite::Result<()> {
+        let to = shortened(one_line(to), NAME);
         let lines: Vec<LineId> = self
             .view
             .said()

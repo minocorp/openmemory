@@ -226,7 +226,11 @@ impl Person {
         self.post_as(path, &kind, body, ORIGIN).await
     }
 
-    async fn call(&self, tool: &str, arguments: Value) -> Result<String, Box<dyn Error>> {
+    pub(crate) async fn call(
+        &self,
+        tool: &str,
+        arguments: Value,
+    ) -> Result<String, Box<dyn Error>> {
         let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": {"name": tool, "arguments": arguments}});
         let request = Request::post("/mcp")
@@ -241,6 +245,14 @@ impl Person {
             .as_str()
             .ok_or_else(|| page.text())?
             .to_owned())
+    }
+
+    pub(crate) async fn hook(&self, event: Value) -> Result<Page, Box<dyn Error>> {
+        let request = Request::post("/hook")
+            .header(header::AUTHORIZATION, format!("Bearer {}", self.token))
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(event.to_string()))?;
+        self.send(request).await
     }
 
     // One save of the agent, and the numbers it gave the lines.

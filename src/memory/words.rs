@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
@@ -14,6 +15,34 @@ static STOP: LazyLock<HashSet<&str>> = LazyLock::new(|| {
 
 pub(crate) fn composed(text: &str) -> String {
     text.nfc().collect()
+}
+
+// What names something stands on one line, so that nothing in it can pass for a line of its own.
+pub(crate) fn one_line(text: &str) -> String {
+    let text: String = text
+        .nfc()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+pub(super) fn shortened(text: String, most: usize) -> String {
+    if text.chars().count() <= most {
+        return text;
+    }
+    text.chars().take(most).collect()
+}
+
+// Enough of a long message to know what it is about: how it starts and how it ends.
+pub(crate) fn clipped(text: &str) -> Cow<'_, str> {
+    const END: usize = 2000;
+    let long = text.chars().count();
+    if long <= 2 * END {
+        return Cow::Borrowed(text);
+    }
+    let start = text.chars().take(END);
+    let end = text.chars().skip(long - END);
+    Cow::Owned(start.chain([' ']).chain(end).collect())
 }
 
 pub(crate) fn spelled(text: &str) -> String {

@@ -3,8 +3,8 @@ use std::collections::HashSet;
 
 use maud::{Html as Markup, html};
 
-use crate::memory::{Line, LineId, ME, TEAM};
-use crate::told::{ENDED, capitalized, date, title, value};
+use crate::memory::{ENDED, Line, LineId, ME, TEAM};
+use crate::told::{capitalized, date, title, value};
 use crate::web::Screen;
 use crate::web::home::{by_subject, group, name, undo_of};
 use crate::web::long::some_then_more;

@@ -1,70 +1,13 @@
 use std::fmt::Write;
 
-use serde_json::{Number, Value};
+use serde_json::Value;
 
+use crate::agent::item::Item;
 use crate::agent::say::flat;
-use crate::memory::{
-    Line, LineId, ME, NewLine, State, View, Writing, composed, secret_in, spelled,
-};
+use crate::memory::{Line, LineId, ME, NewLine, State, View, Writing, spelled};
 
 pub(super) const REFUSED: &str = "NOT SAVED";
-
-struct Item {
-    subject: String,
-    label: String,
-    text: String,
-    why: String,
-    unfinished: bool,
-    replaces: Vec<LineId>,
-}
-
-fn field(item: &Value, name: &str) -> String {
-    match item.get(name) {
-        Some(Value::String(text)) => composed(text.trim()),
-        Some(Value::Null) | None => String::new(),
-        Some(other) => other.to_string(),
-    }
-}
-
-// Some models write a whole number as 12.0.
-fn whole(number: &Number) -> Option<LineId> {
-    let text = number.to_string();
-    text.strip_suffix(".0")
-        .unwrap_or(&text)
-        .parse()
-        .ok()
-        .map(LineId)
-}
-
-pub(super) fn numbers(value: Option<&Value>) -> Vec<LineId> {
-    match value {
-        Some(Value::Array(values)) => values
-            .iter()
-            .flat_map(|value| numbers(Some(value)))
-            .collect(),
-        Some(Value::Number(number)) => whole(number).into_iter().collect(),
-        Some(Value::String(text)) => text
-            .split(|c: char| !c.is_ascii_digit())
-            .filter_map(|part| part.parse().ok())
-            .map(LineId)
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
-impl Item {
-    fn read(item: &Value) -> Self {
-        Self {
-            subject: field(item, "subject").trim_matches('/').to_owned(),
-            label: field(item, "label"),
-            text: field(item, "text"),
-            why: field(item, "why"),
-            unfinished: matches!(item.get("unfinished"), Some(Value::Bool(true)))
-                || field(item, "unfinished") == "true",
-            replaces: numbers(item.get("replaces")),
-        }
-    }
-}
+const AT_ONCE: usize = 200;
 
 // Some models send the list as a string that holds JSON.
 fn items(lines: Option<&Value>) -> Vec<Value> {
@@ -89,6 +32,11 @@ pub(super) fn remember(
             "{REFUSED}: send lines, each with subject, label and text."
         ));
     }
+    if items.len() > AT_ONCE {
+        return Ok(format!(
+            "{REFUSED}: at most {AT_ONCE} lines in one call. Send them in several."
+        ));
+    }
     let answers = items
         .iter()
         .map(|item| save(writing, &Item::read(item)))
@@ -97,13 +45,8 @@ pub(super) fn remember(
 }
 
 fn save(writing: &mut Writing<'_>, item: &Item) -> rusqlite::Result<String> {
-    if item.text.is_empty() || item.label.is_empty() || item.subject.is_empty() {
-        return Ok(format!("{REFUSED}: a line needs subject, label and text."));
-    }
-    if let Some(secret) = secret_in(&format!("{}: {}\n{}", item.label, item.text, item.why)) {
-        return Ok(format!(
-            "{REFUSED}: this looks like {secret}. Secrets are never kept; tell the user it was not stored."
-        ));
+    if let Some(refused) = item.refused() {
+        return Ok(refused);
     }
     let view = writing.view().clone();
     let ending = match named(&view, &item.replaces) {
@@ -136,16 +79,12 @@ fn save(writing: &mut Writing<'_>, item: &Item) -> rusqlite::Result<String> {
             && spelled(&line.label) == spelled(&item.label)
             && line.text == item.text
     });
-    let named = |line: &Line| ending.iter().any(|old| old.id == line.id);
-    let known = same.filter(|line| {
-        let finishes = line.unfinished && !item.unfinished && named(line);
-        let stops = item.unfinished && !line.unfinished;
-        let explains = !item.why.is_empty() && line.why.as_ref() != Some(&item.why);
-        let ends_others = ending.iter().any(|old| old.id != line.id);
-        !(finishes || stops || explains || ends_others)
-    });
-    let mut ending = ending.clone();
-    if let Some(line) = same.filter(|line| known.is_none() && !named(line)) {
+    let known = same.filter(|line| !item.adds_to(line, &ending));
+    let mut ending = ending;
+    if let Some(line) = same
+        && known.is_none()
+        && ending.iter().all(|old| old.id != line.id)
+    {
         ending.push(line);
     }
     let (done, id) = if let Some(line) = known {
@@ -246,7 +185,7 @@ fn subject(view: &View, written: &str, ending: &[&Line]) -> String {
 
 pub(super) fn forget(writing: &mut Writing<'_>, ids: &[LineId]) -> rusqlite::Result<String> {
     let mut out = Vec::new();
-    for &id in ids {
+    for &id in ids.iter().take(AT_ONCE) {
         let view = writing.view().clone();
         let found = view.get(id).filter(|line| line.state != State::Removed);
         let Some(line) = found else {
@@ -264,7 +203,7 @@ pub(super) fn forget(writing: &mut Writing<'_>, ids: &[LineId]) -> rusqlite::Res
             .collect();
         writing.forget(&all)?;
         out.push(format!(
-            "Forgotten: {}. Do not mention or save it again. The user can bring it back on the web.",
+            "Forgotten: {}. Do not mention or save it again. The user can bring it back on the web for 30 days, then it is deleted.",
             listed(all.into_iter())
         ));
     }

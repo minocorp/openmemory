@@ -1,4 +1,5 @@
 mod hook;
+mod item;
 mod mcp;
 mod overview;
 mod recall;
@@ -61,7 +62,7 @@ impl Agents {
         let answer = match tool {
             words::REMEMBER => write(&|writing| saving::remember(writing, arguments.get("lines")))?,
             words::FORGET => {
-                write(&|writing| saving::forget(writing, &saving::numbers(arguments.get("ids"))))?
+                write(&|writing| saving::forget(writing, &item::numbers(arguments.get("ids"))))?
             }
             words::RECALL => {
                 let view = self.memory.view(&caller.viewer)?;

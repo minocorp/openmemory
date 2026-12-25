@@ -1,14 +1,16 @@
 use std::collections::HashSet;
 
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 
 use crate::memory::line::{Line, LineId};
 use crate::memory::view::View;
-use crate::memory::words::{folder_name, grams, is_cjk, is_stop, near, words};
+use crate::memory::words::{clipped, folder_name, grams, is_cjk, is_stop, near, words};
 
 const MOST_WORDS: usize = 40;
 const MOST_HITS: usize = 200;
-const MOST_RANKED: i64 = 2000;
+const MOST_RANKED: usize = 2000;
+// Every part of a word is a look into the index: a pasted page must not become thousands.
+const MOST_PARTS: usize = 200;
 const WIDENED: usize = 4;
 // What somebody said outranks what was brought in from a file.
 const SAID: f64 = 1.0;
@@ -53,10 +55,16 @@ pub(super) fn search<'a>(
 ) -> rusqlite::Result<Vec<Hit<'a>>> {
     let mine: HashSet<LineId> = view.lines().map(|line| line.id).collect();
     let mut known = None;
-    let terms = asked(query)
-        .into_iter()
-        .map(|word| term(db, &word, &mine, &mut known))
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut room = MOST_PARTS;
+    let mut terms = Vec::new();
+    for word in asked(query) {
+        let mut parts = grams(&word);
+        parts.truncate(room);
+        room -= parts.len();
+        if !parts.is_empty() {
+            terms.push(term(db, &word, parts, &mine, &mut known)?);
+        }
+    }
     let mut any: Vec<String> = terms
         .iter()
         .flat_map(|term| &term.parts)
@@ -74,9 +82,8 @@ pub(super) fn search<'a>(
         .filter(|line| !line.is_note())
         .map(|line| folder_name(&line.subject))
         .collect();
-    let mut hits: Vec<Hit<'a>> = ranked(db, &any.join(" OR "))?
+    let mut hits: Vec<Hit<'a>> = ranked(db, &any.join(" OR "), &mine)?
         .into_iter()
-        .filter(|(id, _)| mine.contains(id))
         .filter_map(|(id, rank)| {
             let got: f64 = terms
                 .iter()
@@ -105,7 +112,7 @@ pub(super) fn search<'a>(
 
 fn asked(query: &str) -> Vec<String> {
     let mut seen = HashSet::new();
-    let mut asked: Vec<String> = words(query)
+    let mut asked: Vec<String> = words(&clipped(query))
         .into_iter()
         .filter(|word| seen.insert(word.clone()))
         .collect();
@@ -119,25 +126,29 @@ fn asked(query: &str) -> Vec<String> {
 fn term(
     db: &Connection,
     word: &str,
+    parts: Vec<String>,
     mine: &HashSet<LineId>,
     known: &mut Option<Vec<String>>,
 ) -> rusqlite::Result<Term> {
     let cjk = is_cjk(word);
-    let mut parts = found(db, grams(word), mine)?;
+    let mut parts = found(db, parts, mine)?;
     let missing = parts.iter().all(|(_, lines)| lines.is_empty());
     if missing && !cjk && word.chars().count() > 3 {
         if known.is_none() {
             *known = Some(vocabulary(db)?);
         }
-        let close: Vec<String> = known
+        let close = known
             .iter()
             .flatten()
             .filter(|other| near(word, other))
-            .take(WIDENED)
             .cloned()
             .collect();
+        // Words of lines that this viewer may not see must not take a place, or they could be guessed.
+        let mut close = found(db, close, mine)?;
+        close.retain(|(_, lines)| !lines.is_empty());
+        close.truncate(WIDENED);
         if !close.is_empty() {
-            parts = found(db, close, mine)?;
+            parts = close;
         }
     }
     let weight = parts
@@ -172,18 +183,29 @@ fn vocabulary(db: &Connection) -> rusqlite::Result<Vec<String>> {
         .collect()
 }
 
-fn ranked(db: &Connection, any: &str) -> rusqlite::Result<Vec<(LineId, f64)>> {
-    db.prepare_cached(
+fn ranked(
+    db: &Connection,
+    any: &str,
+    mine: &HashSet<LineId>,
+) -> rusqlite::Result<Vec<(LineId, f64)>> {
+    let mut query = db.prepare_cached(
         "SELECT rowid, -bm25(word, 3, 3, 1)
          FROM word
          WHERE word MATCH ?1
-         ORDER BY bm25(word, 3, 3, 1)
-         LIMIT ?2",
-    )?
-    .query_map(params![any, MOST_RANKED], |row| {
-        Ok((row.get(0)?, row.get(1)?))
-    })?
-    .collect()
+         ORDER BY bm25(word, 3, 3, 1)",
+    )?;
+    let mut rows = query.query([any])?;
+    let mut out = Vec::new();
+    while let Some(row) = rows.next()? {
+        let id = row.get(0)?;
+        if mine.contains(&id) {
+            out.push((id, row.get(1)?));
+        }
+        if out.len() == MOST_RANKED {
+            break;
+        }
+    }
+    Ok(out)
 }
 
 fn quoted(part: &str) -> String {

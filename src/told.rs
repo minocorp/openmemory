@@ -1,8 +1,5 @@
 use crate::clock::{Moment, today};
-use crate::memory::{IMPORT, Line, ME, TEAM, View, WEB};
-
-// What a line says once something ended and nothing took its place.
-pub(crate) const ENDED: &str = "no longer true";
+use crate::memory::{ENDED, IMPORT, Line, ME, TEAM, View, WEB};
 
 pub(crate) fn capitalized(text: &str) -> String {
     let mut chars = text.chars();
