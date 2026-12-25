@@ -75,7 +75,7 @@ async fn add(
 ) -> Result<Response, Failure> {
     let added = read_form(&app, form).await?;
     let Some(visitor) = visitor else {
-        return Ok(signed_out(&[&added.label, &added.text]).into_response());
+        return Ok(signed_out(&[&added.label, &added.text]));
     };
     screen(app, visitor, move |screen| {
         save(&screen, added.subject, added.label, added.text, added.file)

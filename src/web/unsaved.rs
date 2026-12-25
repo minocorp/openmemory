@@ -1,4 +1,5 @@
-use axum::response::Html;
+use axum::http::StatusCode;
+use axum::response::{Html, IntoResponse, Response};
 use maud::html;
 
 use crate::web::page::{Frame, page};
@@ -23,10 +24,8 @@ pub(super) fn unsaved(why: &str, written: &[&str], onward: (&str, &str)) -> Html
     page(Frame::titled("Not saved"), content)
 }
 
-pub(super) fn signed_out(written: &[&str]) -> Html<String> {
-    unsaved(
-        "You were signed out in the meantime.",
-        written,
-        ("/sign-in", "Sign in"),
-    )
+pub(super) fn signed_out(written: &[&str]) -> Response {
+    let why = "You were signed out in the meantime.";
+    let page = unsaved(why, written, ("/sign-in", "Sign in"));
+    (StatusCode::UNAUTHORIZED, page).into_response()
 }

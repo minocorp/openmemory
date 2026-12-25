@@ -1,4 +1,5 @@
 use axum::extract::{Form, State};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use serde::Deserialize;
 
@@ -81,14 +82,15 @@ pub(super) async fn fix(
 ) -> Result<Response, Failure> {
     let (text, why) = (typed(&form.text), typed(&form.why));
     let Some(visitor) = visitor else {
-        return Ok(signed_out(&[&text, &why]).into_response());
+        return Ok(signed_out(&[&text, &why]));
     };
     screen(app, visitor, move |screen| {
         let id = LineId(form.id);
         let Some(line) = screen.view.get(id) else {
             let problem = "The line you were correcting is gone.";
             let home = ("/", "Open the memory");
-            return Ok(unsaved(problem, &[&text, &why], home).into_response());
+            let page = unsaved(problem, &[&text, &why], home);
+            return Ok((StatusCode::NOT_FOUND, page).into_response());
         };
         if let Some(secret) = secret_in(&format!("{}: {text}\n{why}", line.label)) {
             let problem = format!("Not saved: this looks like {secret}.");
