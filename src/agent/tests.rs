@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use crate::access::people;
-use crate::agent::{Agents, Caller, Event};
+use crate::agent::{Agents, Caller, HookEvent};
 use crate::db::{self, Db};
 use crate::memory::{Memory, PersonId, Viewer};
 
@@ -86,7 +86,7 @@ impl Desk {
     }
 
     fn hook(&self, person: PersonId, event: Value) -> String {
-        let event: Event = serde_json::from_value(event).unwrap();
+        let event: HookEvent = serde_json::from_value(event).unwrap();
         self.agents
             .hook(&Self::caller(person, None), &event)
             .unwrap()

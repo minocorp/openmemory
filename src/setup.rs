@@ -16,7 +16,7 @@ use crate::access::secret::Secret;
 use crate::app::App;
 use crate::config::{self, Config};
 use crate::memory::PersonId;
-use crate::server::local;
+use crate::server::reachable_here;
 use crate::setup::agents::Agent;
 use crate::setup::files::Holds;
 use crate::setup::machine::Machine;
@@ -45,18 +45,19 @@ async fn setup_on(machine: &Machine, keeper: Keeper, config: Config) -> anyhow::
         return Ok(());
     }
     keeper.stop(machine)?;
-    let kept_by_hand = keeper == Keeper::Nobody && service::answering_now(local(config.listen));
+    let kept_by_hand =
+        keeper == Keeper::Nobody && service::answering_now(reachable_here(config.listen));
     let config = if kept_by_hand {
         config
     } else {
-        settle(machine, config).await?
+        settle_address(machine, config).await?
     };
     let app = App::open(config)?;
     let owner = app
         .db()
         .write(|tx| people::first_owner(tx, &people::account_name()))?;
 
-    let address = local(app.config().listen);
+    let address = reachable_here(app.config().listen);
     if keeper != Keeper::Nobody {
         let program = std::env::current_exe().context("find this program")?;
         keeper.start(machine, &program).await?;
@@ -70,7 +71,7 @@ async fn setup_on(machine: &Machine, keeper: Keeper, config: Config) -> anyhow::
 
     let found = Agent::found(machine);
     let outcome = agents::connect(machine, &found, &format!("http://{address}"), |agent| {
-        token(&app, machine, owner, agent)
+        token_for(&app, machine, owner, agent)
     });
 
     let url = app.config().public_url.origin().to_owned();
@@ -85,7 +86,7 @@ async fn setup_on(machine: &Machine, keeper: Keeper, config: Config) -> anyhow::
         Keeper::Nobody => println!("{BY_HAND}"),
     }
     outcome.report_connected();
-    if let left @ [_, ..] = outcome.left() {
+    if let left @ [_, ..] = outcome.disconnected_on_page() {
         let command = machine.typed();
         println!(
             "Disconnected on the page and left that way: {}. To connect again, run `{command} remove`, then `{command} setup`.",
@@ -108,10 +109,10 @@ pub fn remove(config: Config) -> anyhow::Result<()> {
 }
 
 fn remove_from(machine: &Machine, keeper: Keeper, config: &Config) -> anyhow::Result<()> {
-    let address =
-        remote::elsewhere(machine)?.unwrap_or_else(|| format!("http://{}", local(config.listen)));
+    let address = remote::elsewhere(machine)?
+        .unwrap_or_else(|| format!("http://{}", reachable_here(config.listen)));
     // While this machine's own service still answers.
-    let untold = agents::disconnect_from(machine, &address);
+    let untold = agents::disconnect_on_server(machine, &address);
     let served = keeper.installed(machine);
     keeper.remove(machine)?;
     let outcome = agents::disconnect(machine);
@@ -138,7 +139,7 @@ fn remove_from(machine: &Machine, keeper: Keeper, config: &Config) -> anyhow::Re
 }
 
 // A connection that still works is kept, so that setting up again cuts nobody off.
-fn token(
+fn token_for(
     app: &App,
     machine: &Machine,
     owner: PersonId,
@@ -158,11 +159,14 @@ fn token(
         agent: agent.name(),
         place: &machine::name(),
     };
-    Ok(Some(app.db().write(|tx| connections::renew(tx, &new))?))
+    Ok(Some(
+        app.db()
+            .write(|tx| connections::issue_fixed_token(tx, &new))?,
+    ))
 }
 
 // Takes the port that is free and writes it down, so that the service finds the same one.
-async fn settle(machine: &Machine, config: Config) -> anyhow::Result<Config> {
+async fn settle_address(machine: &Machine, config: Config) -> anyhow::Result<Config> {
     let found = service::free_address(config.listen).await?;
     if found == config.listen && found.to_string() == config::LISTEN {
         return Ok(config);

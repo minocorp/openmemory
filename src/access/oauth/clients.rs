@@ -43,7 +43,7 @@ pub(crate) struct Registration {
     response_types: Option<Vec<String>>,
 }
 
-pub(crate) fn stored(db: &Connection, id: &str) -> rusqlite::Result<Option<Client>> {
+pub(crate) fn registered(db: &Connection, id: &str) -> rusqlite::Result<Option<Client>> {
     db.query_row(
         "SELECT name, redirect_uris FROM client WHERE id = ?1",
         [id],
@@ -78,7 +78,7 @@ pub(crate) async fn resolve(app: &App, id: &str) -> Result<Client, Code> {
     let Some(url) = document_url(id, app.config().public_url.origin()) else {
         let id = id.to_owned();
         return app
-            .run(move |app| stored(&app.db().read(), &id))
+            .run(move |app| registered(&app.db().read(), &id))
             .await?
             .ok_or(Code::InvalidClient);
     };
@@ -141,7 +141,7 @@ fn validate(request: &Registration) -> Result<(), Code> {
     if !acceptable_redirects(&request.redirect_uris) {
         return Err(Code::InvalidRedirectUri);
     }
-    let name = request.client_name.as_deref().is_none_or(clean);
+    let name = request.client_name.as_deref().is_none_or(fits_as_name);
     let method = request
         .token_endpoint_auth_method
         .as_deref()
@@ -167,7 +167,7 @@ fn shown_name(name: &str) -> String {
     short.trim_end().to_owned()
 }
 
-fn clean(name: &str) -> bool {
+fn fits_as_name(name: &str) -> bool {
     name.chars().count() <= LONGEST_NAME && !name.chars().any(char::is_control)
 }
 
@@ -211,13 +211,13 @@ fn document(id: &str, bytes: &[u8]) -> Option<Client> {
         .iter()
         .map(|uri| uri.as_str().map(str::to_owned))
         .collect::<Option<_>>()?;
-    (ours && !name.is_empty() && clean(&name) && acceptable_redirects(&redirect_uris)).then(|| {
-        Client {
+    (ours && !name.is_empty() && fits_as_name(&name) && acceptable_redirects(&redirect_uris)).then(
+        || Client {
             id: id.to_owned(),
             name,
             redirect_uris,
-        }
-    })
+        },
+    )
 }
 
 fn wants_a_shared_secret(object: &Map<String, Value>) -> bool {

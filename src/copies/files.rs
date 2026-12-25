@@ -8,7 +8,7 @@ use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use rusqlite::{Connection, OpenFlags};
 
-use crate::db;
+use crate::{db, disk};
 
 pub(super) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
@@ -20,9 +20,9 @@ pub(super) fn has_saved(database: &Path) -> rusqlite::Result<bool> {
     db::connect(database)?.query_row("SELECT EXISTS (SELECT 1 FROM change)", [], |row| row.get(0))
 }
 
-pub(super) fn snapshot(database: &Path, to: &Path) -> anyhow::Result<()> {
+pub(super) fn vacuum_into(database: &Path, to: &Path) -> anyhow::Result<()> {
     let partial = to.with_extension("partial");
-    remove(&partial)?;
+    disk::remove(&partial)?;
     let name = partial.to_str().context("the data folder is not UTF-8")?;
     db::connect(database)?
         .execute("VACUUM INTO ?1", [name])
@@ -38,15 +38,6 @@ pub(super) fn settle(partial: &Path, to: &Path) -> anyhow::Result<()> {
         File::open(folder)?.sync_all()?;
     }
     Ok(())
-}
-
-pub(crate) fn remove(path: &Path) -> anyhow::Result<()> {
-    match std::fs::remove_file(path) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-            Err(error).with_context(|| format!("remove {}", path.display()))
-        }
-        _ => Ok(()),
-    }
 }
 
 pub(super) fn pack(from: &Path, to: &Path) -> anyhow::Result<()> {
@@ -65,7 +56,7 @@ pub(super) fn unpack(from: &Path, to: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-pub(super) fn lines_in_sound(path: &Path) -> anyhow::Result<i64> {
+pub(super) fn checked_line_count(path: &Path) -> anyhow::Result<i64> {
     let copy = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     let found: String = copy.query_row("PRAGMA integrity_check(1)", [], |row| row.get(0))?;
     if found != "ok" {

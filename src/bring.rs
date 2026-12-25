@@ -87,7 +87,7 @@ pub(crate) fn is_note_name(path: &str) -> bool {
     !hidden && matches!(ending.as_deref(), Some("md" | "markdown" | "txt"))
 }
 
-fn clean(path: &str) -> String {
+fn clean_path(path: &str) -> String {
     let parts: Vec<&str> = path
         .split(['/', '\\'])
         .filter(|part| !matches!(*part, "" | "." | ".."))
@@ -127,7 +127,7 @@ pub(crate) fn bring(
             if files > IMPORT_FILES || bytes > IMPORT_BYTES {
                 return Err(BringError::TooMuch);
             }
-            let path = clean(&path);
+            let path = clean_path(&path);
             let known = facts.pages.contains(&path) || !taken.insert(path.clone());
             if known || !is_note_name(&path) || !view.may_write(&path) {
                 continue;
@@ -158,7 +158,7 @@ pub(crate) fn bring(
                 text: &body,
                 ..NewLine::default()
             };
-            writing.bring(&note, old.map(|old| old.id))?;
+            writing.add_without_refresh(&note, old.map(|old| old.id))?;
             out.files += 1;
         }
         out.change = writing.made();

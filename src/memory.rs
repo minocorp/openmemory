@@ -94,11 +94,11 @@ impl Memory {
 
     // When the person was here before, not counting the last half hour.
     pub(crate) fn visit(&self, person: PersonId) -> rusqlite::Result<Option<Moment>> {
-        self.db.write(|tx| visits::arrive(tx, person))
+        self.db.write(|tx| visits::visit(tx, person))
     }
 
     pub(crate) fn last_visit(&self, person: PersonId) -> rusqlite::Result<Option<Moment>> {
-        visits::before(&self.db.read(), person)
+        visits::last_visit(&self.db.read(), person)
     }
 
     pub(crate) fn write<T, E: From<rusqlite::Error>>(
@@ -120,7 +120,7 @@ impl Memory {
     }
 
     // What was forgotten can be brought back for a month, then it is deleted.
-    pub(crate) fn empty_trash(&self) -> rusqlite::Result<()> {
+    pub(crate) fn delete_long_forgotten(&self) -> rusqlite::Result<()> {
         let erased = self.db.write(|tx| {
             let old: Vec<LineId> = tx
                 .prepare_cached(

@@ -18,7 +18,6 @@ use crate::clock::{Moment, today};
 use crate::config::Config;
 use crate::db;
 
-pub(crate) use files::remove as remove_file;
 pub(crate) use place::Place;
 pub use restore::restore;
 
@@ -146,7 +145,7 @@ fn in_short(error: &anyhow::Error) -> String {
 }
 
 fn tidy(app: &App) -> rusqlite::Result<()> {
-    app.memory().empty_trash()?;
+    app.memory().delete_long_forgotten()?;
     app.db().write(|tx| access::remove_expired(tx))
 }
 
@@ -185,7 +184,7 @@ fn keep_here(data: &Path, database: &Path) -> anyhow::Result<()> {
     }
     let now = folder.join(format!("{}.db", today()));
     if !now.exists() && files::has_saved(database)? {
-        files::snapshot(database, &now)?;
+        files::vacuum_into(database, &now)?;
     }
     Ok(())
 }

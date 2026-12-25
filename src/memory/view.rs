@@ -96,12 +96,12 @@ impl View {
         self.snapshot.line(id).filter(|line| self.sees(line))
     }
 
-    fn all<'a>(&'a self, ids: &'a [LineId]) -> impl Iterator<Item = &'a Line> {
+    fn visible<'a>(&'a self, ids: &'a [LineId]) -> impl Iterator<Item = &'a Line> {
         ids.iter().filter_map(|&id| self.get(id))
     }
 
     pub(crate) fn ended<'a>(&'a self, line: &'a Line) -> impl Iterator<Item = &'a Line> {
-        self.all(&line.ended)
+        self.visible(&line.ended)
             .filter(|old| old.state != State::Removed)
     }
 
@@ -111,7 +111,7 @@ impl View {
     }
 
     pub(crate) fn enders<'a>(&'a self, line: &'a Line) -> impl Iterator<Item = &'a Line> {
-        self.all(&line.enders)
+        self.visible(&line.enders)
             .filter(|by| by.state != State::Removed)
     }
 
@@ -151,9 +151,9 @@ impl View {
             (vec![line], HashSet::from([line.id]), VecDeque::from([line]));
         while let Some(next) = queue.pop_front() {
             let undone = self
-                .all(&next.enders)
+                .visible(&next.enders)
                 .filter(|by| self.snapshot.is_undone(by.change));
-            for other in self.all(&next.ended).chain(undone) {
+            for other in self.visible(&next.ended).chain(undone) {
                 if take(other) && seen.insert(other.id) {
                     out.push(other);
                     queue.push_back(other);

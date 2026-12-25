@@ -8,18 +8,18 @@ use rusqlite::backup::Backup;
 
 use crate::clock::Moment;
 use crate::config::Config;
-use crate::copies::place::{DAY, Kept, LATEST, Place};
+use crate::copies::place::{Kept, LATEST, PACKED, Place};
 use crate::copies::{day_of, days_here, files, in_short};
-use crate::db;
+use crate::{db, disk};
 
 #[derive(Debug)]
 struct Candidate<'a> {
-    from: From<'a>,
+    source: Source<'a>,
     as_of: String,
 }
 
 #[derive(Debug)]
-enum From<'a> {
+enum Source<'a> {
     Place(&'a Place, String),
     Folder(PathBuf),
 }
@@ -44,15 +44,15 @@ pub async fn restore(config: &Config, day: Option<Date>) -> anyhow::Result<Strin
     let fetched = config.data.join("restoring.db");
     let mut damaged = Vec::new();
     for candidate in candidates(&config.data, place.as_ref(), kept, day) {
-        let source = match &candidate.from {
-            From::Place(place, _) => place.name.clone(),
-            From::Folder(path) => path.display().to_string(),
+        let origin = match &candidate.source {
+            Source::Place(place, _) => place.name.clone(),
+            Source::Folder(path) => path.display().to_string(),
         };
-        match bring(&candidate.from, &fetched).await {
+        match retrieve(&candidate.source, &fetched).await {
             Ok(lines) => {
                 let identity = make_ours(&fetched, &database)?;
                 if let Some(place) = &place {
-                    place.hand_over(&identity).await?;
+                    place.take_over(&identity).await?;
                 }
                 install(&config.data, &database, &fetched)?;
                 let skipped = if damaged.is_empty() {
@@ -64,15 +64,15 @@ pub async fn restore(config: &Config, day: Option<Date>) -> anyhow::Result<Strin
                     )
                 };
                 return Ok(format!(
-                    "Brought back {lines} lines as they were {} from {source}.{skipped}",
+                    "Brought back {lines} lines as they were {} from {origin}.{skipped}",
                     candidate.as_of
                 ));
             }
             Err(error) => {
-                files::remove(&fetched)?;
-                damaged.push(match candidate.from {
-                    From::Place(_, name) => format!("{name} in {source} ({})", in_short(&error)),
-                    From::Folder(_) => format!("{source} ({})", in_short(&error)),
+                disk::remove(&fetched)?;
+                damaged.push(match candidate.source {
+                    Source::Place(_, name) => format!("{name} in {origin} ({})", in_short(&error)),
+                    Source::Folder(_) => format!("{origin} ({})", in_short(&error)),
                 });
             }
         }
@@ -120,7 +120,7 @@ fn candidates<'a>(
     let dated = |of: Date| format!("on {},", of.strftime("%-d %B %Y"));
     let there = kept.into_iter().filter_map(|kept| {
         let place = place?;
-        let of = day_of(&kept.name, DAY);
+        let of = day_of(&kept.name, PACKED);
         let as_of = match (of, day) {
             (None, None) if kept.name == LATEST => {
                 format!("on {},", Moment::from_seconds(kept.seconds).date_and_time())
@@ -129,7 +129,7 @@ fn candidates<'a>(
             _ => return None,
         };
         Some(Candidate {
-            from: From::Place(place, kept.name),
+            source: Source::Place(place, kept.name),
             as_of,
         })
     });
@@ -137,28 +137,28 @@ fn candidates<'a>(
         .into_iter()
         .filter(|(of, _)| day.is_none_or(|day| day == *of))
         .map(|(of, path)| Candidate {
-            from: From::Folder(path),
+            source: Source::Folder(path),
             as_of: dated(of),
         });
     there.chain(here).collect()
 }
 
-async fn bring(from: &From<'_>, to: &Path) -> anyhow::Result<i64> {
-    match from {
-        From::Place(place, name) => {
+async fn retrieve(source: &Source<'_>, to: &Path) -> anyhow::Result<i64> {
+    match source {
+        Source::Place(place, name) => {
             let packed = to.with_extension("gz");
             let unpacked = match place.fetch(name, &packed).await {
                 Ok(()) => files::unpack(&packed, to),
                 Err(error) => Err(error),
             };
-            files::remove(&packed)?;
+            disk::remove(&packed)?;
             unpacked?;
         }
-        From::Folder(path) => {
+        Source::Folder(path) => {
             std::fs::copy(path, to)?;
         }
     }
-    files::lines_in_sound(to)
+    files::checked_line_count(to)
 }
 
 // The memory gets a new identity, and what this machine signs in with goes on working in it.
@@ -200,7 +200,7 @@ fn install(data: &Path, database: &Path, restored: &Path) -> anyhow::Result<()> 
     let stamp = Moment::now().stamp();
     if database.exists() {
         // Written into the file in place, so that a running openmemory sees it at once.
-        files::snapshot(
+        files::vacuum_into(
             database,
             &data.join(format!("memory-before-restore-{stamp}.db")),
         )?;
@@ -208,7 +208,7 @@ fn install(data: &Path, database: &Path, restored: &Path) -> anyhow::Result<()> 
         let mut into = db::connect(database)?;
         Backup::new(&from, &mut into)?.run_to_completion(1024, Duration::from_millis(10), None)?;
         drop(from);
-        return files::remove(restored);
+        return disk::remove(restored);
     }
     // SQLite would replay a log that was left behind into the file that takes the name.
     for ending in ["-wal", "-shm"] {

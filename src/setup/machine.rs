@@ -4,7 +4,7 @@ use std::process::Command;
 
 use anyhow::Context;
 
-use crate::access::people::clean_name;
+use crate::access::people::{LONGEST_NAME, clean_name};
 
 #[derive(Debug, Clone)]
 pub(super) struct Machine {
@@ -102,8 +102,7 @@ pub(super) fn name() -> String {
     } else {
         output("uname", &["-n"])
     };
-    // The page shows it, and allows 40 characters.
     named
-        .and_then(|name| clean_name(&name.chars().take(40).collect::<String>()))
+        .and_then(|name| clean_name(&name.chars().take(LONGEST_NAME).collect::<String>()))
         .unwrap_or_else(|| "this machine".to_owned())
 }

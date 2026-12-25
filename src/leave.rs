@@ -69,7 +69,7 @@ fn safe(part: &str) -> String {
     out
 }
 
-fn said(view: &View, line: &Line) -> String {
+fn bullet(view: &View, line: &Line) -> String {
     let mut out = format!("- **{}**: {}", line.label, value(line));
     if let Some(why) = &line.why {
         let _ = write!(out, " (why: {why})");
@@ -82,12 +82,12 @@ fn said(view: &View, line: &Line) -> String {
     out
 }
 
-fn page(view: &View, subject: &str, lines: &[&Line]) -> String {
+fn markdown(view: &View, subject: &str, lines: &[&Line]) -> String {
     let under = |state| {
         let lines: Vec<String> = lines
             .iter()
             .filter(|line| line.state == state)
-            .map(|line| said(view, line))
+            .map(|line| bullet(view, line))
             .collect();
         lines.join("\n")
     };
@@ -142,7 +142,7 @@ pub(crate) fn write_zip<W: Write + Seek>(
         let newest = lines.iter().map(|line| line.at).max();
         let name = names.free(&format!("{subject}.md"));
         zip.start_file(&*name, dated(newest))?;
-        zip.write_all(page(view, subject, lines).as_bytes())?;
+        zip.write_all(markdown(view, subject, lines).as_bytes())?;
         for line in lines {
             if let Some(filename) = &line.filename {
                 let path = format!("files/{subject}/{}", filename.replace('/', "-"));

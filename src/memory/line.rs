@@ -51,9 +51,9 @@ pub(crate) enum State {
     Removed,
 }
 
-// What never changes while a line exists, shared by every state of the memory that holds it.
+// Shared by every snapshot that holds the line.
 #[derive(Debug)]
-pub(crate) struct Said {
+pub(crate) struct Fixed {
     pub(crate) id: LineId,
     pub(crate) subject: String,
     pub(crate) label: String,
@@ -70,7 +70,7 @@ pub(crate) struct Said {
 
 #[derive(Debug, Clone)]
 pub(crate) struct Line {
-    pub(super) said: Arc<Said>,
+    pub(super) fixed: Arc<Fixed>,
     pub(crate) forgotten_by: Option<ChangeId>,
     pub(crate) state: State,
     pub(super) ended: Vec<LineId>,
@@ -78,10 +78,10 @@ pub(crate) struct Line {
 }
 
 impl Deref for Line {
-    type Target = Said;
+    type Target = Fixed;
 
-    fn deref(&self) -> &Said {
-        &self.said
+    fn deref(&self) -> &Fixed {
+        &self.fixed
     }
 }
 

@@ -7,9 +7,9 @@ use crate::setup::files::{self, Holds};
 use crate::setup::machine::Machine;
 use crate::setup::{json, rules};
 
-// An agent that has no hooks here: one entry in its MCP file, two lines in its rules.
+// No hooks here: one entry in its MCP file, two lines in its rules.
 #[derive(Debug)]
-pub(crate) struct Listed {
+pub(crate) struct McpAgent {
     pub(super) name: &'static str,
     programs: &'static [&'static str],
     // Its own folder, under the home folder or the configuration folder.
@@ -38,8 +38,8 @@ enum Entry {
     OpenCode,
 }
 
-pub(super) const LISTED: &[Listed] = &[
-    Listed {
+pub(super) const MCP_AGENTS: &[McpAgent] = &[
+    McpAgent {
         name: "Cursor",
         programs: &["cursor", "cursor-agent"],
         folder: (Under::Home, ".cursor"),
@@ -49,7 +49,7 @@ pub(super) const LISTED: &[Listed] = &[
         entry: Entry::Url,
         rules: None,
     },
-    Listed {
+    McpAgent {
         name: "Gemini CLI",
         programs: &["gemini"],
         folder: (Under::Home, ".gemini"),
@@ -59,7 +59,7 @@ pub(super) const LISTED: &[Listed] = &[
         entry: Entry::HttpUrl,
         rules: Some("GEMINI.md"),
     },
-    Listed {
+    McpAgent {
         name: "Antigravity",
         programs: &["agy"],
         folder: (Under::Home, ".gemini"),
@@ -69,7 +69,7 @@ pub(super) const LISTED: &[Listed] = &[
         entry: Entry::ServerUrl,
         rules: Some("GEMINI.md"),
     },
-    Listed {
+    McpAgent {
         name: "OpenCode",
         programs: &["opencode"],
         folder: (Under::Config, "opencode"),
@@ -79,7 +79,7 @@ pub(super) const LISTED: &[Listed] = &[
         entry: Entry::OpenCode,
         rules: Some("AGENTS.md"),
     },
-    Listed {
+    McpAgent {
         name: "GitHub Copilot",
         programs: &["copilot"],
         folder: (Under::Home, ".copilot"),
@@ -89,7 +89,7 @@ pub(super) const LISTED: &[Listed] = &[
         entry: Entry::Copilot,
         rules: Some("copilot-instructions.md"),
     },
-    Listed {
+    McpAgent {
         name: "Devin",
         programs: &["devin", "devin-desktop"],
         folder: (Under::Config, "devin"),
@@ -99,7 +99,7 @@ pub(super) const LISTED: &[Listed] = &[
         entry: Entry::Transport,
         rules: Some("AGENTS.md"),
     },
-    Listed {
+    McpAgent {
         name: "Zed",
         programs: &["zed", "zeditor"],
         folder: (Under::Config, "zed"),
@@ -109,7 +109,7 @@ pub(super) const LISTED: &[Listed] = &[
         entry: Entry::Url,
         rules: Some("AGENTS.md"),
     },
-    Listed {
+    McpAgent {
         name: "Cline",
         programs: &["cline"],
         folder: (Under::Home, ".cline"),
@@ -121,7 +121,7 @@ pub(super) const LISTED: &[Listed] = &[
     },
 ];
 
-impl Listed {
+impl McpAgent {
     fn folder(&self, machine: &Machine) -> PathBuf {
         let (under, name) = self.folder;
         let folder = match under {
@@ -144,7 +144,7 @@ impl Listed {
         }
     }
 
-    pub(super) fn found(&self, machine: &Machine) -> bool {
+    pub(super) fn installed(&self, machine: &Machine) -> bool {
         if self
             .programs
             .iter()
@@ -215,18 +215,18 @@ mod tests {
 
     use super::*;
 
-    fn connect(listed: &Listed, machine: &Machine, token_file: &Path) {
+    fn connect(agent: &McpAgent, machine: &Machine, token_file: &Path) {
         let endpoint = Endpoint {
             address: "http://127.0.0.1:6366",
             token: "tok",
             token_file,
         };
-        listed.connect(machine, &endpoint).unwrap();
+        agent.connect(machine, &endpoint).unwrap();
     }
 
     #[test]
-    fn every_listed_agent_gets_one_entry_and_loses_it_again() {
-        for listed in LISTED {
+    fn every_such_agent_gets_one_entry_and_loses_it_again() {
+        for agent in MCP_AGENTS {
             let folder = tempfile::tempdir().unwrap();
             let machine = Machine {
                 home: folder.path().to_owned(),
@@ -234,20 +234,20 @@ mod tests {
                 variable: |_| None,
             };
             let token_file = machine.data.join("tokens/agent");
-            connect(listed, &machine, &token_file);
-            let path = listed.file(&machine);
+            connect(agent, &machine, &token_file);
+            let path = agent.file(&machine);
             let once = std::fs::read_to_string(&path).unwrap();
-            connect(listed, &machine, &token_file);
+            connect(agent, &machine, &token_file);
             assert_eq!(
                 std::fs::read_to_string(&path).unwrap(),
                 once,
                 "{}",
-                listed.name
+                agent.name
             );
             let read: Value = serde_json::from_str(&once).unwrap();
-            assert_eq!(read[listed.section].as_object().unwrap().len(), 1);
-            listed.disconnect(&machine).unwrap();
-            assert!(!path.exists(), "{}", listed.name);
+            assert_eq!(read[agent.section].as_object().unwrap().len(), 1);
+            agent.disconnect(&machine).unwrap();
+            assert!(!path.exists(), "{}", agent.name);
         }
     }
 
@@ -261,9 +261,9 @@ mod tests {
         };
         std::fs::create_dir_all(folder.path().join(".claude")).unwrap();
         std::fs::write(folder.path().join(".claude/CLAUDE.md"), "mine").unwrap();
-        let opencode = LISTED
+        let opencode = MCP_AGENTS
             .iter()
-            .find(|listed| listed.name == "OpenCode")
+            .find(|agent| agent.name == "OpenCode")
             .unwrap();
         connect(opencode, &machine, &machine.data.join("tokens/opencode"));
         let written = std::fs::read_to_string(opencode.file(&machine)).unwrap();

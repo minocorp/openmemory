@@ -1,6 +1,6 @@
 mod claude;
 mod codex;
-mod listed;
+mod mcp;
 
 use std::path::{Path, PathBuf};
 
@@ -10,20 +10,20 @@ use crate::access::secret::Secret;
 use crate::setup::files::{self, Holds};
 use crate::setup::machine::{self, Machine};
 use crate::setup::rules::AWAY;
-use listed::{LISTED, Listed};
+use mcp::{MCP_AGENTS, McpAgent};
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Agent {
     ClaudeCode,
     Codex,
-    Listed(&'static Listed),
+    Mcp(&'static McpAgent),
 }
 
 impl Agent {
     fn all() -> impl Iterator<Item = Self> {
         [Self::ClaudeCode, Self::Codex]
             .into_iter()
-            .chain(LISTED.iter().map(Self::Listed))
+            .chain(MCP_AGENTS.iter().map(Self::Mcp))
     }
 
     pub(super) fn found(machine: &Machine) -> Vec<Self> {
@@ -31,7 +31,7 @@ impl Agent {
             .filter(|agent| match agent {
                 Self::ClaudeCode => machine.program("claude").is_some(),
                 Self::Codex => machine.program("codex").is_some() || codex::home(machine).is_dir(),
-                Self::Listed(listed) => listed.found(machine),
+                Self::Mcp(agent) => agent.installed(machine),
             })
             .collect()
     }
@@ -40,7 +40,7 @@ impl Agent {
         match self {
             Self::ClaudeCode => "Claude Code",
             Self::Codex => "Codex",
-            Self::Listed(listed) => listed.name,
+            Self::Mcp(agent) => agent.name,
         }
     }
 
@@ -54,7 +54,7 @@ impl Agent {
         match self {
             Self::ClaudeCode => claude::connect(machine, endpoint).map(|()| false),
             Self::Codex => codex::connect(machine, endpoint),
-            Self::Listed(listed) => listed.connect(machine, endpoint).map(|()| false),
+            Self::Mcp(agent) => agent.connect(machine, endpoint).map(|()| false),
         }
     }
 
@@ -63,7 +63,7 @@ impl Agent {
         match self {
             Self::ClaudeCode => claude::disconnect(machine),
             Self::Codex => codex::disconnect(machine),
-            Self::Listed(listed) => listed.disconnect(machine),
+            Self::Mcp(agent) => agent.disconnect(machine),
         }?;
         Ok(connected)
     }
@@ -111,9 +111,8 @@ pub(super) fn held_token(machine: &Machine, agent: Agent) -> anyhow::Result<Opti
 #[derive(Debug, Default)]
 pub(super) struct Outcome {
     done: Vec<&'static str>,
-    // Disconnected on the page.
-    left: Vec<&'static str>,
-    untrusted: bool,
+    disconnected_on_page: Vec<&'static str>,
+    hooks_to_trust: bool,
     failed: Vec<String>,
 }
 
@@ -125,11 +124,11 @@ impl Outcome {
     pub(super) fn report_connected(&self) {
         let Self {
             done,
-            left,
-            untrusted,
+            disconnected_on_page,
+            hooks_to_trust,
             failed,
         } = self;
-        if done.is_empty() && left.is_empty() && failed.is_empty() {
+        if done.is_empty() && disconnected_on_page.is_empty() && failed.is_empty() {
             println!(
                 "No agent found on this machine. Install one, then run `openmemory setup` again."
             );
@@ -139,12 +138,13 @@ impl Outcome {
         for failure in failed {
             println!("Not connected: {failure}");
         }
-        if *untrusted {
+        if *hooks_to_trust {
             println!("Left to do: in Codex, run /hooks and trust the two openmemory hooks.");
         }
     }
-    pub(super) fn left(&self) -> &[&'static str] {
-        &self.left
+
+    pub(super) fn disconnected_on_page(&self) -> &[&'static str] {
+        &self.disconnected_on_page
     }
 
     pub(super) fn report_removed(&self) {
@@ -184,9 +184,9 @@ pub(super) fn connect(
         match connect() {
             Ok(Some(untrusted)) => {
                 outcome.done.push(agent.name());
-                outcome.untrusted |= untrusted;
+                outcome.hooks_to_trust |= untrusted;
             }
-            Ok(None) => outcome.left.push(agent.name()),
+            Ok(None) => outcome.disconnected_on_page.push(agent.name()),
             Err(error) => outcome.failed.push(format!("{}: {error:#}", agent.name())),
         }
     }
@@ -194,7 +194,7 @@ pub(super) fn connect(
 }
 
 // Has the server forget each agent here, and names those it could not be told about.
-pub(super) fn disconnect_from(machine: &Machine, address: &str) -> Vec<&'static str> {
+pub(super) fn disconnect_on_server(machine: &Machine, address: &str) -> Vec<&'static str> {
     let url = format!("{address}/connect");
     Agent::all()
         .filter(|agent| {

@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use rusqlite::{Connection, Row};
 
-use crate::memory::line::{Change, ChangeId, Line, LineId, PersonId, Said, State};
+use crate::memory::line::{Change, ChangeId, Fixed, Line, LineId, PersonId, State};
 
 #[derive(Debug, Default)]
 pub(crate) struct Snapshot {
@@ -24,33 +24,34 @@ struct Ending {
 impl Snapshot {
     // Thousands of lines are read again after every save, so what `earlier` holds is taken from there.
     pub(super) fn load(db: &Connection, earlier: &Self) -> rusqlite::Result<Self> {
-        let mut agents = Agents::default();
-        let mut now = Self {
+        let mut names = AgentNames::default();
+        let mut snapshot = Self {
             lines: Vec::new(),
-            changes: changes(db, &mut agents)?,
+            changes: changes(db, &mut names)?,
             people: people(db)?,
             identity: db.query_row("SELECT id FROM identity", [], |row| row.get(0))?,
         };
         // After a restore the same number is another line.
         let nothing = Self::default();
-        let same = earlier.identity == now.identity;
-        now.lines = lines(db, if same { earlier } else { &nothing }, &mut agents)?;
-        for place in 0..now.lines.len() {
-            let removed = now.lines.get(place).is_some_and(|line| {
-                now.is_undone(line.change) || line.forgotten_by.is_some_and(|by| !now.is_undone(by))
+        let same = earlier.identity == snapshot.identity;
+        snapshot.lines = lines(db, if same { earlier } else { &nothing }, &mut names)?;
+        for place in 0..snapshot.lines.len() {
+            let removed = snapshot.lines.get(place).is_some_and(|line| {
+                snapshot.is_undone(line.change)
+                    || line.forgotten_by.is_some_and(|by| !snapshot.is_undone(by))
             });
-            if removed && let Some(line) = now.lines.get_mut(place) {
+            if removed && let Some(line) = snapshot.lines.get_mut(place) {
                 line.state = State::Removed;
             }
         }
         let endings = endings(db)?;
         for ending in &endings {
-            now.end(*ending);
+            snapshot.apply(*ending);
         }
-        for ending in now.passed_on(&endings) {
-            now.end(ending);
+        for ending in snapshot.passed_on(&endings) {
+            snapshot.apply(ending);
         }
-        Ok(now)
+        Ok(snapshot)
     }
 
     // An undone line lets go of what it ended, unless a line that stands has ended it since: then
@@ -96,7 +97,7 @@ impl Snapshot {
         out
     }
 
-    fn end(&mut self, Ending { line, by, wrong }: Ending) {
+    fn apply(&mut self, Ending { line, by, wrong }: Ending) {
         let Some(old_place) = self.place(line) else {
             return;
         };
@@ -143,9 +144,9 @@ impl Snapshot {
 }
 
 #[derive(Default)]
-struct Agents(HashSet<Arc<str>>);
+struct AgentNames(HashSet<Arc<str>>);
 
-impl Agents {
+impl AgentNames {
     fn name(&mut self, name: &str) -> Arc<str> {
         if let Some(known) = self.0.get(name) {
             return Arc::clone(known);
@@ -156,7 +157,11 @@ impl Agents {
     }
 }
 
-fn lines(db: &Connection, earlier: &Snapshot, agents: &mut Agents) -> rusqlite::Result<Vec<Line>> {
+fn lines(
+    db: &Connection,
+    earlier: &Snapshot,
+    names: &mut AgentNames,
+) -> rusqlite::Result<Vec<Line>> {
     let mut lines = Vec::with_capacity(earlier.lines.len() + 8);
     let mut query = db.prepare_cached(
         "SELECT id, subject, label, CASE WHEN agent = 'import' THEN '' ELSE text END, why,
@@ -167,12 +172,12 @@ fn lines(db: &Connection, earlier: &Snapshot, agents: &mut Agents) -> rusqlite::
     let mut rows = query.query([])?;
     while let Some(row) = rows.next()? {
         let subject = row.get_ref(1)?.as_str()?;
-        let said = match earlier.line(row.get(0)?) {
-            Some(known) if known.subject == subject => Arc::clone(&known.said),
-            _ => Arc::new(said(row, agents)?),
+        let fixed = match earlier.line(row.get(0)?) {
+            Some(known) if known.subject == subject => Arc::clone(&known.fixed),
+            _ => Arc::new(fixed(row, names)?),
         };
         lines.push(Line {
-            said,
+            fixed,
             forgotten_by: row.get(11)?,
             state: State::Now,
             ended: Vec::new(),
@@ -182,8 +187,8 @@ fn lines(db: &Connection, earlier: &Snapshot, agents: &mut Agents) -> rusqlite::
     Ok(lines)
 }
 
-fn said(row: &Row<'_>, agents: &mut Agents) -> rusqlite::Result<Said> {
-    Ok(Said {
+fn fixed(row: &Row<'_>, names: &mut AgentNames) -> rusqlite::Result<Fixed> {
+    Ok(Fixed {
         id: row.get(0)?,
         subject: row.get(1)?,
         label: row.get(2)?,
@@ -191,14 +196,14 @@ fn said(row: &Row<'_>, agents: &mut Agents) -> rusqlite::Result<Said> {
         why: row.get(4)?,
         unfinished: row.get(5)?,
         person: row.get(6)?,
-        agent: agents.name(row.get_ref(7)?.as_str()?),
+        agent: names.name(row.get_ref(7)?.as_str()?),
         at: row.get(8)?,
         change: row.get(9)?,
         filename: row.get(10)?,
     })
 }
 
-fn changes(db: &Connection, agents: &mut Agents) -> rusqlite::Result<Vec<Change>> {
+fn changes(db: &Connection, names: &mut AgentNames) -> rusqlite::Result<Vec<Change>> {
     db.prepare_cached(
         "SELECT id, person, agent, at, undone_at IS NOT NULL
          FROM change
@@ -208,7 +213,7 @@ fn changes(db: &Connection, agents: &mut Agents) -> rusqlite::Result<Vec<Change>
         Ok(Change {
             id: row.get(0)?,
             person: row.get(1)?,
-            agent: agents.name(row.get_ref(2)?.as_str()?),
+            agent: names.name(row.get_ref(2)?.as_str()?),
             at: row.get(3)?,
             undone: row.get(4)?,
         })

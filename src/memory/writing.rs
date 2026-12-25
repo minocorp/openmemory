@@ -42,7 +42,7 @@ impl<'tx> Writing<'tx> {
             viewer: viewer.clone(),
             agent: agent.to_owned(),
             change: OnceCell::new(),
-            view: look(tx, viewer, earlier)?,
+            view: view_of(tx, viewer, earlier)?,
             erased: false,
         })
     }
@@ -55,8 +55,8 @@ impl<'tx> Writing<'tx> {
         text_of(self.tx, line)
     }
 
-    fn look_again(&mut self) -> rusqlite::Result<()> {
-        self.view = look(self.tx, &self.viewer, &self.view.snapshot)?;
+    fn refresh(&mut self) -> rusqlite::Result<()> {
+        self.view = view_of(self.tx, &self.viewer, &self.view.snapshot)?;
         Ok(())
     }
 
@@ -73,7 +73,7 @@ impl<'tx> Writing<'tx> {
 
     pub(crate) fn add(&mut self, new: &NewLine<'_>, ends: &[LineId]) -> rusqlite::Result<LineId> {
         let id = self.put(new, ends)?;
-        self.look_again()?;
+        self.refresh()?;
         Ok(id)
     }
 
@@ -83,7 +83,7 @@ impl<'tx> Writing<'tx> {
         self.tx
             .prepare_cached("UPDATE ending SET wrong = 1 WHERE by = ?1")?
             .execute([id])?;
-        self.look_again()?;
+        self.refresh()?;
         Ok(id)
     }
 
@@ -109,7 +109,7 @@ impl<'tx> Writing<'tx> {
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             )?
             .execute(params![
-                shortened(one_line(new.subject), self.longest_name()),
+                shortened(one_line(new.subject), self.longest_subject()),
                 shortened(one_line(new.label), NAME),
                 new.text,
                 new.why.filter(|why| !why.is_empty()),
@@ -132,8 +132,8 @@ impl<'tx> Writing<'tx> {
         Ok(id)
     }
 
-    // A note of many: the view is not read again, which would take as long as all before it.
-    pub(crate) fn bring(
+    // Reading the view again after each of many notes would take as long as all before it.
+    pub(crate) fn add_without_refresh(
         &mut self,
         new: &NewLine<'_>,
         ends: Option<LineId>,
@@ -163,7 +163,7 @@ impl<'tx> Writing<'tx> {
                 .prepare_cached("UPDATE line SET forgotten_by = ?1 WHERE id = ?2")?
                 .execute(params![change, line])?;
         }
-        self.look_again()
+        self.refresh()
     }
 
     pub(crate) fn erase(&mut self, lines: &[LineId]) -> rusqlite::Result<()> {
@@ -171,11 +171,11 @@ impl<'tx> Writing<'tx> {
             erase(self.tx, line)?;
         }
         self.erased = true;
-        self.look_again()
+        self.refresh()
     }
 
     // A file keeps its whole path.
-    fn longest_name(&self) -> usize {
+    fn longest_subject(&self) -> usize {
         if self.agent == IMPORT { 5 * NAME } else { NAME }
     }
 
@@ -194,7 +194,7 @@ impl<'tx> Writing<'tx> {
                 .execute(params![to, line])?;
             index::add(self.tx, line)?;
         }
-        self.look_again()
+        self.refresh()
     }
 
     // Somebody else's save can be undone only if it holds nothing of theirs that is private.
@@ -209,12 +209,12 @@ impl<'tx> Writing<'tx> {
         self.tx
             .prepare_cached("UPDATE change SET undone_at = ?1 WHERE id = ?2")?
             .execute(params![undone_at, id])?;
-        self.look_again()?;
+        self.refresh()?;
         Ok(true)
     }
 }
 
-fn look(db: &Connection, viewer: &Viewer, earlier: &Snapshot) -> rusqlite::Result<View> {
+fn view_of(db: &Connection, viewer: &Viewer, earlier: &Snapshot) -> rusqlite::Result<View> {
     Ok(View {
         viewer: viewer.clone(),
         snapshot: Arc::new(Snapshot::load(db, earlier)?),

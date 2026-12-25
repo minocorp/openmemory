@@ -18,7 +18,7 @@ use crate::failure::Failure;
 use crate::setup;
 
 const MOST_AGENTS: usize = 16;
-const DEAD: &str = "#!/bin/sh\necho 'This command was used already or is older than 15 minutes. Make a new one on the page.' >&2\nexit 1\n";
+const SPENT: &str = "#!/bin/sh\necho 'This command was used already or is older than 15 minutes. Make a new one on the page.' >&2\nexit 1\n";
 
 #[derive(Debug, Deserialize)]
 struct Connect {
@@ -41,7 +41,7 @@ async fn script(State(app): State<App>, Path(code): Path<String>) -> Result<Resp
             app.db().write(|tx| {
                 let code = Secret::given(&code);
                 let Some(Purpose::Machine(person)) = links::find(tx, &code)? else {
-                    return Ok::<_, rusqlite::Error>(DEAD.to_owned());
+                    return Ok::<_, rusqlite::Error>(SPENT.to_owned());
                 };
                 links::take(tx, &code)?;
                 let next = links::make(tx, Purpose::Machine(person))?;
@@ -80,7 +80,7 @@ async fn connect(
                         agent,
                         place: &place,
                     };
-                    let token = connections::renew(tx, &new)?;
+                    let token = connections::issue_fixed_token(tx, &new)?;
                     tokens.insert(agent.clone(), token.expose().to_owned());
                 }
                 Ok(Some(tokens))

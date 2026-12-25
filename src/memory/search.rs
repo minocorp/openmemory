@@ -53,8 +53,8 @@ pub(super) fn search<'a>(
     view: &'a View,
     query: &str,
 ) -> rusqlite::Result<Vec<Hit<'a>>> {
-    let mine: HashSet<LineId> = view.lines().map(|line| line.id).collect();
-    let mut known = None;
+    let visible: HashSet<LineId> = view.lines().map(|line| line.id).collect();
+    let mut vocabulary = None;
     let mut room = MOST_PARTS;
     let mut terms = Vec::new();
     for word in asked(query) {
@@ -62,27 +62,27 @@ pub(super) fn search<'a>(
         parts.truncate(room);
         room -= parts.len();
         if !parts.is_empty() {
-            terms.push(term(db, &word, parts, &mine, &mut known)?);
+            terms.push(term(db, &word, parts, &visible, &mut vocabulary)?);
         }
     }
-    let mut any: Vec<String> = terms
+    let mut either: Vec<String> = terms
         .iter()
         .flat_map(|term| &term.parts)
         .filter(|(_, lines)| !lines.is_empty())
         .map(|(part, _)| quoted(part))
         .collect();
-    any.sort();
-    any.dedup();
-    if any.is_empty() {
+    either.sort();
+    either.dedup();
+    if either.is_empty() {
         return Ok(Vec::new());
     }
     let all: f64 = terms.iter().map(|term| term.weight).sum();
-    let said: HashSet<String> = view
+    let spoken_of: HashSet<String> = view
         .holding()
         .filter(|line| !line.is_note())
         .map(|line| folder_name(&line.subject))
         .collect();
-    let mut hits: Vec<Hit<'a>> = ranked(db, &any.join(" OR "), &mine)?
+    let mut hits: Vec<Hit<'a>> = ranked(db, &either.join(" OR "), &visible)?
         .into_iter()
         .filter_map(|(id, rank)| {
             let got: f64 = terms
@@ -93,7 +93,7 @@ pub(super) fn search<'a>(
             let line = view.get(id)?;
             let weight = if !line.is_note() {
                 SAID
-            } else if said.contains(&folder_name(&line.subject)) {
+            } else if spoken_of.contains(&folder_name(&line.subject)) {
                 NOTE_ABOUT_SAID
             } else {
                 NOTE
@@ -127,24 +127,24 @@ fn term(
     db: &Connection,
     word: &str,
     parts: Vec<String>,
-    mine: &HashSet<LineId>,
-    known: &mut Option<Vec<String>>,
+    visible: &HashSet<LineId>,
+    vocabulary: &mut Option<Vec<String>>,
 ) -> rusqlite::Result<Term> {
     let cjk = is_cjk(word);
-    let mut parts = found(db, parts, mine)?;
+    let mut parts = lines_with(db, parts, visible)?;
     let missing = parts.iter().all(|(_, lines)| lines.is_empty());
     if missing && !cjk && word.chars().count() > 3 {
-        if known.is_none() {
-            *known = Some(vocabulary(db)?);
+        if vocabulary.is_none() {
+            *vocabulary = Some(indexed_words(db)?);
         }
-        let close = known
+        let close = vocabulary
             .iter()
             .flatten()
             .filter(|other| near(word, other))
             .cloned()
             .collect();
         // Words of lines that this viewer may not see must not take a place, or they could be guessed.
-        let mut close = found(db, close, mine)?;
+        let mut close = lines_with(db, close, visible)?;
         close.retain(|(_, lines)| !lines.is_empty());
         close.truncate(WIDENED);
         if !close.is_empty() {
@@ -154,15 +154,15 @@ fn term(
     let weight = parts
         .iter()
         .filter(|(_, lines)| !lines.is_empty())
-        .map(|(_, lines)| (1.0 + share(mine.len(), lines.len())).ln())
+        .map(|(_, lines)| (1.0 + share(visible.len(), lines.len())).ln())
         .fold(0.3, f64::max);
     Ok(Term { cjk, weight, parts })
 }
 
-fn found(
+fn lines_with(
     db: &Connection,
     parts: Vec<String>,
-    mine: &HashSet<LineId>,
+    visible: &HashSet<LineId>,
 ) -> rusqlite::Result<Vec<(String, HashSet<LineId>)>> {
     let mut query = db.prepare_cached("SELECT rowid FROM word WHERE word MATCH ?1")?;
     parts
@@ -170,14 +170,14 @@ fn found(
         .map(|part| {
             let lines = query
                 .query_map([quoted(&part)], |row| row.get(0))?
-                .filter(|id| id.as_ref().is_ok_and(|id| mine.contains(id)) || id.is_err())
+                .filter(|id| id.as_ref().is_ok_and(|id| visible.contains(id)) || id.is_err())
                 .collect::<rusqlite::Result<_>>()?;
             Ok((part, lines))
         })
         .collect()
 }
 
-fn vocabulary(db: &Connection) -> rusqlite::Result<Vec<String>> {
+fn indexed_words(db: &Connection) -> rusqlite::Result<Vec<String>> {
     db.prepare_cached("SELECT term FROM vocabulary")?
         .query_map([], |row| row.get(0))?
         .collect()
@@ -185,8 +185,8 @@ fn vocabulary(db: &Connection) -> rusqlite::Result<Vec<String>> {
 
 fn ranked(
     db: &Connection,
-    any: &str,
-    mine: &HashSet<LineId>,
+    either: &str,
+    visible: &HashSet<LineId>,
 ) -> rusqlite::Result<Vec<(LineId, f64)>> {
     let mut query = db.prepare_cached(
         "SELECT rowid, -bm25(word, 3, 3, 1)
@@ -194,11 +194,11 @@ fn ranked(
          WHERE word MATCH ?1
          ORDER BY bm25(word, 3, 3, 1)",
     )?;
-    let mut rows = query.query([any])?;
+    let mut rows = query.query([either])?;
     let mut out = Vec::new();
     while let Some(row) = rows.next()? {
         let id = row.get(0)?;
-        if mine.contains(&id) {
+        if visible.contains(&id) {
             out.push((id, row.get(1)?));
         }
         if out.len() == MOST_RANKED {
