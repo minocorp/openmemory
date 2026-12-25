@@ -16,17 +16,19 @@ pub(super) fn home(machine: &Machine) -> PathBuf {
 }
 
 // Neither of Codex's files holds the token: people keep both in their dotfiles.
-pub(super) fn connect(machine: &Machine, endpoint: &Endpoint<'_>) -> anyhow::Result<()> {
+// Says whether a hook is new or changed, which Codex runs only after its owner has trusted it.
+pub(super) fn connect(machine: &Machine, endpoint: &Endpoint<'_>) -> anyhow::Result<bool> {
     let headers = endpoint.token_file.with_extension("json");
     let content = json!({"Authorization": endpoint.bearer()}).to_string();
     files::write(&headers, &content, Holds::Secret)?;
     let home = home(machine);
     set_server(&home.join("config.toml"), endpoint, &headers)?;
     let hook = json!({"hooks": [{"type": "command", "command": endpoint.hook(), "timeout": 5}]});
+    let mut changed = false;
     for event in EVENTS {
-        json::set_hook(&home.join("hooks.json"), event, &hook)?;
+        changed |= json::set_hook(&home.join("hooks.json"), event, &hook)?;
     }
-    Ok(())
+    Ok(changed)
 }
 
 pub(super) fn disconnect(machine: &Machine) -> anyhow::Result<()> {
@@ -107,7 +109,7 @@ mod tests {
         (machine, token)
     }
 
-    fn connect_at(machine: &Machine, token_file: &Path) -> anyhow::Result<()> {
+    fn connect_at(machine: &Machine, token_file: &Path) -> anyhow::Result<bool> {
         connect(
             machine,
             &Endpoint {
@@ -134,12 +136,12 @@ mod tests {
             "{\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"mine\"}]}]}}",
         )
         .unwrap();
-        connect_at(&machine, &token).unwrap();
+        assert!(connect_at(&machine, &token).unwrap());
         let once = (
             text(home.join("config.toml")),
             text(home.join("hooks.json")),
         );
-        connect_at(&machine, &token).unwrap();
+        assert!(!connect_at(&machine, &token).unwrap());
         assert_eq!(
             once,
             (

@@ -49,11 +49,12 @@ impl Agent {
         machine.data.join("tokens").join(name)
     }
 
-    fn connect(self, machine: &Machine, endpoint: &Endpoint<'_>) -> anyhow::Result<()> {
+    // Says whether the person now has to trust hooks in the agent.
+    fn connect(self, machine: &Machine, endpoint: &Endpoint<'_>) -> anyhow::Result<bool> {
         match self {
-            Self::ClaudeCode => claude::connect(machine, endpoint),
+            Self::ClaudeCode => claude::connect(machine, endpoint).map(|()| false),
             Self::Codex => codex::connect(machine, endpoint),
-            Self::Listed(listed) => listed.connect(machine, endpoint),
+            Self::Listed(listed) => listed.connect(machine, endpoint).map(|()| false),
         }
     }
 
@@ -112,6 +113,7 @@ pub(super) struct Outcome {
     done: Vec<&'static str>,
     // Disconnected on the page.
     left: Vec<&'static str>,
+    untrusted: bool,
     failed: Vec<String>,
 }
 
@@ -121,7 +123,12 @@ impl Outcome {
     }
 
     pub(super) fn report_connected(&self) {
-        let Self { done, left, failed } = self;
+        let Self {
+            done,
+            left,
+            untrusted,
+            failed,
+        } = self;
         if done.is_empty() && left.is_empty() && failed.is_empty() {
             println!(
                 "No agent found on this machine. Install one, then run `openmemory setup` again."
@@ -132,7 +139,7 @@ impl Outcome {
         for failure in failed {
             println!("Not connected: {failure}");
         }
-        if done.contains(&"Codex") {
+        if *untrusted {
             println!("Left to do: in Codex, run /hooks and trust the two openmemory hooks.");
         }
     }
@@ -162,7 +169,7 @@ pub(super) fn connect(
     for &agent in agents {
         let mut connect = || {
             let Some(token) = token(agent)? else {
-                return Ok(false);
+                return Ok(None);
             };
             let token_file = agent.token_file(machine);
             let header = format!("Authorization: Bearer {}\n", token.expose());
@@ -172,11 +179,14 @@ pub(super) fn connect(
                 token: token.expose(),
                 token_file: &token_file,
             };
-            agent.connect(machine, &endpoint).map(|()| true)
+            agent.connect(machine, &endpoint).map(Some)
         };
         match connect() {
-            Ok(true) => outcome.done.push(agent.name()),
-            Ok(false) => outcome.left.push(agent.name()),
+            Ok(Some(untrusted)) => {
+                outcome.done.push(agent.name());
+                outcome.untrusted |= untrusted;
+            }
+            Ok(None) => outcome.left.push(agent.name()),
             Err(error) => outcome.failed.push(format!("{}: {error:#}", agent.name())),
         }
     }

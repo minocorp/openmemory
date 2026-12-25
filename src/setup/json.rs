@@ -72,7 +72,8 @@ fn save(path: &Path, old: &str, root: &CstRootNode, object: &CstObject) -> anyho
 }
 
 // Puts `group` into the list of one event, in the place of an older one of ours.
-pub(super) fn set_hook(path: &Path, event: &str, group: &Value) -> anyhow::Result<()> {
+// Says whether that changed the file.
+pub(super) fn set_hook(path: &Path, event: &str, group: &Value) -> anyhow::Result<bool> {
     let old = files::read(path)?;
     let text = old.as_deref().filter(|text| !text.trim().is_empty());
     let (root, object) = parse(path, text.unwrap_or("{}\n"))?;
@@ -92,7 +93,9 @@ pub(super) fn set_hook(path: &Path, event: &str, group: &Value) -> anyhow::Resul
             groups.append(input(group));
         }
     }
-    files::rewrite(path, old.as_deref(), &root.to_string(), Holds::Settings)
+    let new = root.to_string();
+    files::rewrite(path, old.as_deref(), &new, Holds::Settings)?;
+    Ok(old.as_ref() != Some(&new))
 }
 
 pub(super) fn remove_hook(path: &Path, event: &str) -> anyhow::Result<()> {
