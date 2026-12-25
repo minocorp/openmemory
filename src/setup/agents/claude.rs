@@ -60,7 +60,7 @@ fn write(machine: &Machine, endpoint: &Endpoint<'_>) -> anyhow::Result<()> {
         (
             "openmemory/hooks/hooks.json",
             hooks(endpoint),
-            Holds::Secret,
+            Holds::Settings,
         ),
     ];
     for (name, content, holds) in files {
@@ -70,8 +70,7 @@ fn write(machine: &Machine, endpoint: &Endpoint<'_>) -> anyhow::Result<()> {
 }
 
 fn hooks(endpoint: &Endpoint<'_>) -> Value {
-    let header = format!("'Authorization: {}'", endpoint.bearer());
-    let ask = json!([{"hooks": [{"type": "command", "command": endpoint.hook(&header)}]}]);
+    let ask = json!([{"hooks": [{"type": "command", "command": endpoint.hook()}]}]);
     // A plugin cannot grant permissions, but its hook can answer the question.
     let allow = r#"echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"}}'"#;
     json!({"hooks": {
@@ -80,4 +79,23 @@ fn hooks(endpoint: &Endpoint<'_>) -> Value {
         "PreToolUse": [{"matcher": "mcp__plugin_openmemory_memory__.*",
             "hooks": [{"type": "command", "command": allow}]}],
     }})
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+
+    #[test]
+    fn no_command_of_a_hook_holds_the_token() {
+        let written = hooks(&Endpoint {
+            address: "http://127.0.0.1:6366",
+            token: "tok-secret",
+            token_file: Path::new("/home/a/.openmemory/tokens/claude-code"),
+        })
+        .to_string();
+        assert!(!written.contains("tok-secret"), "{written}");
+        assert!(written.contains("-H @'/home/a/.openmemory/tokens/claude-code'"));
+    }
 }

@@ -71,7 +71,7 @@ impl Agent {
 pub(super) struct Endpoint<'a> {
     pub(super) address: &'a str,
     pub(super) token: &'a str,
-    // Holds the header that signs in, for the files that only point at it.
+    // Holds the header that signs in, for the files and commands that only point at it.
     pub(super) token_file: &'a Path,
 }
 
@@ -85,9 +85,11 @@ impl Endpoint<'_> {
     }
 
     // One line of curl: it gives up after a second, and then says that nothing can be saved.
-    fn hook(&self, header: &str) -> String {
+    // Others on the machine can read a command line, so curl reads the token from its file.
+    fn hook(&self) -> String {
         format!(
-            "curl -sfm3 --connect-timeout 1 -H {header} -H 'Content-Type: application/json' --data-binary @- {}/hook || echo '{AWAY}'",
+            "curl -sfm3 --connect-timeout 1 -H @{} -H 'Content-Type: application/json' --data-binary @- {}/hook || echo '{AWAY}'",
+            quoted(self.token_file),
             self.address
         )
     }

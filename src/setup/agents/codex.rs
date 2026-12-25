@@ -22,9 +22,7 @@ pub(super) fn connect(machine: &Machine, endpoint: &Endpoint<'_>) -> anyhow::Res
     files::write(&headers, &content, Holds::Secret)?;
     let home = home(machine);
     set_server(&home.join("config.toml"), endpoint, &headers)?;
-    let header = format!("@{}", quoted(endpoint.token_file));
-    let hook =
-        json!({"hooks": [{"type": "command", "command": endpoint.hook(&header), "timeout": 5}]});
+    let hook = json!({"hooks": [{"type": "command", "command": endpoint.hook(), "timeout": 5}]});
     for event in EVENTS {
         json::set_hook(&home.join("hooks.json"), event, &hook)?;
     }

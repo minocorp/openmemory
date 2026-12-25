@@ -51,20 +51,16 @@ async fn the_hook_line_gets_the_memory_and_says_so_when_it_cannot() {
         token: token.expose(),
         token_file: &token_file,
     };
-    for header in [
-        format!("'Authorization: {}'", endpoint.bearer()),
-        format!("@{}", quoted(&token_file)),
-    ] {
-        let command = endpoint.hook(&header);
-        let answer = tokio::task::spawn_blocking(move || said(&command))
-            .await
-            .unwrap();
-        assert!(answer.starts_with("Memory: if this message"), "{answer}");
-    }
+    let command = endpoint.hook();
+    assert!(!command.contains(token.expose()), "{command}");
+    let answer = tokio::task::spawn_blocking(move || said(&command))
+        .await
+        .unwrap();
+    assert!(answer.starts_with("Memory: if this message"), "{answer}");
     server.abort();
     let away = Endpoint {
         address: "http://127.0.0.1:1",
         ..endpoint
     };
-    assert_eq!(said(&away.hook("'x: y'")).trim(), AWAY);
+    assert_eq!(said(&away.hook()).trim(), AWAY);
 }
