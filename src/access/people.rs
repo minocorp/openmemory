@@ -7,7 +7,7 @@ use crate::clock::Moment;
 use crate::failure::Failure;
 use crate::memory::{PersonId, Viewer, erase_private};
 
-const LONGEST_NAME: usize = 40;
+pub(crate) const LONGEST_NAME: usize = 40;
 pub(crate) const BAD_NAME: Failure = Failure::Refused("a name is 1 to 40 characters");
 
 #[derive(Debug)]

@@ -46,13 +46,8 @@ pub(super) fn changed(view: &View, line: &Line, actions: &Html) -> Html {
             p.old {
                 span.sr { "Before: " }
                 @for (place, old) in olds.iter().enumerate() {
-                    @let common = same_start(old, &new);
                     @if place > 0 { br; }
-                    @if common > 3 && common < old.len() {
-                        "… " (clipped(old.get(common - 1..).unwrap_or_default()))
-                    } @else {
-                        (clipped(old))
-                    }
+                    (clipped(old))
                 }
             }
             div.now {

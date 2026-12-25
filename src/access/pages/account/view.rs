@@ -9,7 +9,9 @@ use crate::access::passkeys::{self, Stored};
 use crate::access::people::{self, Person};
 use crate::app::App;
 use crate::failure::Failure;
+use crate::memory::ENDED;
 use crate::web::page::{Frame, page};
+use crate::web::plural;
 
 pub(super) enum Shown {
     Command(String),
@@ -24,6 +26,9 @@ struct Account {
     passkeys: Vec<Stored>,
     subjects: Vec<String>,
     invitations: i64,
+    // What somebody who joins would see: everything that is not about the owner.
+    lines: usize,
+    files: usize,
 }
 
 pub(super) async fn render(
@@ -55,6 +60,11 @@ pub(super) async fn render(
 fn load(app: &App, visitor: &Visitor) -> Result<Account, Failure> {
     let view = app.memory().view(&visitor.viewer)?;
     let mut subjects = view.shared_subjects();
+    let (notes, said): (Vec<_>, Vec<_>) = view
+        .holding()
+        .filter(|line| !line.is_private() && line.text != ENDED)
+        .partition(|line| line.is_note());
+    let attached = said.iter().filter(|line| line.filename.is_some()).count();
     let db = app.db().read();
     let id = visitor.viewer.person;
     let connections = connections::list(&db, id)?;
@@ -72,6 +82,8 @@ fn load(app: &App, visitor: &Visitor) -> Result<Account, Failure> {
         passkeys: passkeys::list(&db, id)?,
         subjects: Vec::from_iter(subjects),
         invitations: links::invitations(&db)?,
+        lines: said.len(),
+        files: notes.len() + attached,
     })
 }
 
@@ -203,7 +215,10 @@ fn everybody(account: &Account, local: bool) -> Markup {
             } @else {
                 form.invite method="post" action="/access/invitations" {
                     button { "Invite somebody" }
-                    span.dim { "Makes a link to send them. They see everything shared, never what is about you." }
+                    span.dim {
+                        "Makes a link to send them. They will see and may change everything that is not about you: today "
+                        (plural(account.lines, "line")) " and " (plural(account.files, "file")) "."
+                    }
                 }
                 @if account.invitations > 0 {
                     form.invite method="post" action="/access/invitations/cancel" {
@@ -225,7 +240,7 @@ fn member(person: &Person, local: bool) -> Markup {
                 details {
                     summary { "New link" }
                     form method="post" action={ (base) "/link" } {
-                        p { "For when " (name) " has lost their passkey. The link signs them in and makes a new one." }
+                        p { "For when " (name) " has lost their passkey. The link signs them in, and they add a new one on this page." }
                         button.primary { "Make a link" }
                     }
                 }

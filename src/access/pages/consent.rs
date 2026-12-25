@@ -100,11 +100,11 @@ fn consent(asked: &Asked, fields: &Fields, person: &str, subjects: &[String]) ->
         .as_ref()
         .filter(|url| !is_loopback(url))
         .and_then(Url::host_str);
-    let name: String = asked.client.name.chars().take(40).collect();
+    let name = &asked.client.name;
     html! {
         h1 { "Let " (name) " use your memory?" }
         p { "It will be able to read, save and forget everything you can." }
-        @if let Some(host) = elsewhere && !is_named_after(&asked.client.name, host) {
+        @if let Some(host) = elsewhere && !is_named_after(name, host) {
             p.warning { "It calls itself " b { (name) } ", but your answer goes to " b { (host) } ". Approve only if you know that address." }
         }
         form method="post" action="/oauth/authorize" {
@@ -150,7 +150,7 @@ fn is_named_after(name: &str, host: &str) -> bool {
     }
     labels.last().is_some_and(|label| {
         let label = letters(label);
-        label.chars().count() >= 3 && letters(name).contains(&label)
+        label.chars().count() >= 3 && letters(name).starts_with(&label)
     })
 }
 
@@ -233,6 +233,7 @@ mod tests {
             ("Claude", "evil.example"),
             ("Claude", "claude.attacker.io"),
             ("Claude", "ai.example"),
+            ("Claude evil", "evil.example"),
             ("\u{1F642}", "claude.ai"),
         ] {
             assert!(!is_named_after(name, host), "{name} {host}");

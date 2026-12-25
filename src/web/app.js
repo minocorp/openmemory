@@ -101,3 +101,9 @@ folder?.addEventListener("change", async () => {
     folder.disabled = false;
   }
 });
+
+const utc = document.querySelector("[data-utc]");
+if (utc && new Date().getTimezoneOffset() !== 0) {
+  utc.querySelector("[data-zone]").textContent = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  utc.hidden = false;
+}

@@ -9,6 +9,7 @@ use url::Url;
 
 use crate::access::oauth::fetch::FetchError;
 use crate::access::oauth::{Code, redirect};
+use crate::access::people;
 use crate::access::secret::Secret;
 use crate::app::App;
 use crate::clock::Moment;
@@ -107,10 +108,9 @@ pub(crate) async fn register(
         name: request
             .client_name
             .as_deref()
-            .map(str::trim)
+            .map(shown_name)
             .filter(|name| !name.is_empty())
-            .unwrap_or(DEFAULT_NAME)
-            .to_owned(),
+            .unwrap_or_else(|| DEFAULT_NAME.to_owned()),
         redirect_uris: request.redirect_uris,
     };
     let kept = client.clone();
@@ -160,6 +160,13 @@ fn validate(request: &Registration) -> Result<(), Code> {
     }
 }
 
+// What a client is called, both where the name is shown and where it is checked.
+fn shown_name(name: &str) -> String {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    let short: String = name.chars().take(people::LONGEST_NAME).collect();
+    short.trim_end().to_owned()
+}
+
 fn clean(name: &str) -> bool {
     name.chars().count() <= LONGEST_NAME && !name.chars().any(char::is_control)
 }
@@ -197,17 +204,17 @@ fn document(id: &str, bytes: &[u8]) -> Option<Client> {
         && !wants_a_shared_secret(object)
         && overlaps(object.get("grant_types"), &GRANT_TYPES)
         && overlaps(object.get("response_types"), &["code"]);
-    let name = object.get("client_name")?.as_str()?.trim();
+    let name = shown_name(object.get("client_name")?.as_str()?);
     let redirect_uris: Vec<String> = object
         .get("redirect_uris")?
         .as_array()?
         .iter()
         .map(|uri| uri.as_str().map(str::to_owned))
         .collect::<Option<_>>()?;
-    (ours && !name.is_empty() && clean(name) && acceptable_redirects(&redirect_uris)).then(|| {
+    (ours && !name.is_empty() && clean(&name) && acceptable_redirects(&redirect_uris)).then(|| {
         Client {
             id: id.to_owned(),
-            name: name.to_owned(),
+            name,
             redirect_uris,
         }
     })

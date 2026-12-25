@@ -222,11 +222,16 @@ async fn a_large_memory_gives_short_pages() -> Outcome {
     mino.told(
         "Long",
         "story",
-        &"A very long sentence without end ".repeat(20_000),
+        &"A very long sentence without end ".repeat(300),
     )
     .await?;
     for path in ["/", "/changes"] {
-        assert!(mino.get(path).await?.bytes.len() < 100_000, "{path}");
+        let page = mino.get(path).await?;
+        assert!(page.bytes.len() < 100_000, "{path}");
+        assert!(
+            !page.says(&"A very long sentence without end ".repeat(30)),
+            "{path}"
+        );
     }
     Ok(())
 }

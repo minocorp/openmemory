@@ -4,12 +4,12 @@ use std::collections::HashSet;
 use maud::{Html as Markup, html};
 
 use crate::memory::{ENDED, Line, LineId, ME, TEAM};
-use crate::told::{capitalized, title, value};
+use crate::told::{capitalized, date, title, value};
 use crate::web::Screen;
-use crate::web::home::{brought, by_subject, group, name, undo_of};
+use crate::web::home::{by_subject, group, name, undo_of};
 use crate::web::long::some_then_more;
 use crate::web::news::News;
-use crate::web::pieces::{brief, fact, label_of, link, plural, said};
+use crate::web::pieces::{brief, fact, label_of, link, plural, said, undo_button};
 
 const RULES: (usize, usize) = (5, 25);
 // Fewer on a first visit, so that the subjects are not far down.
@@ -76,7 +76,7 @@ impl<'a> Rest<'a> {
         html! {
             @if self.total > 0 { h2 id="rest" { (self.total) " unchanged" } }
             (self.sections(RULES.0, row))
-            (self.files())
+            @if news.brought.is_empty() { (self.files(screen, news)) }
         }
     }
 
@@ -101,13 +101,12 @@ impl<'a> Rest<'a> {
         html! {
             div.known {
                 (self.sections(FIRST_RULES, row))
-                (brought(screen, news))
-                (self.files())
+                (self.files(screen, news))
             }
         }
     }
 
-    // How you want things done, what is unfinished, then everything by subject.
+    // What is about you, what is unfinished, then everything by subject.
     fn sections(&self, rules: usize, row: impl Fn(&Line, Place) -> Markup) -> Markup {
         let all = |more: usize| html! { p { a href="/all" { "Everything (" (more) " more)" } } };
         let listed = |heading: Markup, lines: &[&Line], place: Place| {
@@ -144,19 +143,37 @@ impl<'a> Rest<'a> {
             html! { p { a href="/all" { "Everything (" (plural(more, "more subject")) ")" } } }
         };
         html! {
-            (listed(own_heading("How you want things done", ME), &own, Place::Subject))
+            (listed(own_heading("About you", ME), &own, Place::Subject))
             (listed(own_heading("How the team works", TEAM), &shared, Place::Subject))
             (listed(html! { b { "Unfinished" } }, &self.work, Place::Unfinished))
             (some_then_more(&groups, SUBJECTS.0, SUBJECTS.1, known, subjects))
         }
     }
 
-    // Files are read when something asks for them, so that thousands do not crowd out the rest.
-    fn files(&self) -> Markup {
+    // Everything from files in one place: the latest imports, and a way to the rest.
+    // Their text is read when something asks for it, so that thousands do not crowd out the rest.
+    pub(super) fn files(&self, screen: &Screen<'_>, news: &News<'_>) -> Markup {
+        let brought: usize = news.brought.iter().map(|(_, files)| files).sum();
+        let all = "/all?files=true";
         html! {
-            @if self.files > 0 {
+            @if self.files > 0 || brought > 0 {
                 (group(&html! { b { "From files" } }, &html! {
-                    a.dim href="/all?files=true" { (plural(self.files, "file")) ", found by search" }
+                    @for &(change, files) in news.brought.iter().take(5) {
+                        div.brought {
+                            a href=(all) { (plural(files, "file")) " brought in" }
+                            div.by {
+                                span { (date(change.at)) }
+                                @if screen.view.may_turn(change.id) {
+                                    (undo_button(change.id, "Undo", "the files brought in"))
+                                }
+                            }
+                        }
+                    }
+                    @if brought == 0 {
+                        a.dim href=(all) { (plural(self.files, "file")) ", found by search" }
+                    } @else if self.files > brought {
+                        a.dim href=(all) { (self.files) " files in all" }
+                    }
                 }))
             }
         }

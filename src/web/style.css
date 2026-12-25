@@ -33,6 +33,7 @@ section{margin-top:20px}
 .now{position:relative;padding-left:28px}.now::before{content:"→";position:absolute;left:0;font-size:18px;line-height:25px;color:var(--dim)}
 .now p{font-size:18px;line-height:25px;margin-bottom:4px}
 .now b{font-weight:650}
+.brought{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 16px;padding:4px 0}
 .fact{display:grid;grid-template-columns:170px minmax(0,1fr) auto;grid-template-areas:"lead body by";gap:0 20px;align-items:baseline;padding:4px 0}
 .head{display:contents}.lead{grid-area:lead}.lead b{font-weight:600}.label{color:var(--dim);font-size:13px}
 .body{grid-area:body;min-width:0}.body p{white-space:pre-line}.body .was{color:var(--dim);font-size:14px}
@@ -55,7 +56,7 @@ section{margin-top:20px}
 .row p,.now p,.old{white-space:pre-line}
 .past p{color:var(--dim)}
 .record{margin-top:14px;border-top:1px solid var(--rule)}
-.by{flex:1 1 310px;display:flex;gap:14px;align-items:baseline;font-size:12.5px;line-height:21px;color:var(--dim)}
+.by{flex:1 1 310px;display:flex;flex-wrap:wrap;gap:0 14px;align-items:baseline;font-size:12.5px;line-height:21px;color:var(--dim)}
 .by>span{margin-right:auto}
 .by>a:not(.button),.by button,summary{font:inherit;color:var(--ink);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-decoration-color:var(--edge);text-underline-offset:3px}
 .by>a:not(.button),.by button{padding:8px 4px;margin:-8px -4px;white-space:nowrap}
@@ -94,6 +95,7 @@ input[type=file]{border:0;padding:6px 0;font-weight:400;font-size:14px;backgroun
 .first>.dim{font-size:14px;margin-bottom:6px}
 .step{border:1px solid var(--rule);border-radius:14px;padding:14px 18px;margin-bottom:12px}
 .say{display:flex;gap:14px;align-items:center;justify-content:space-between;font-size:17px;font-weight:600}
+[hidden]{display:none!important}
 .note{background:var(--soft);border-radius:10px;padding:10px 16px;margin-bottom:14px;display:flex;gap:14px;align-items:center;justify-content:space-between}
 @media(min-width:761px){.jump{display:none}}
 @media(max-width:760px){
@@ -109,6 +111,7 @@ section{margin-top:14px}
 .brief summary{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"label said" "text text";gap:1px 12px;padding:6px 0}.text{-webkit-line-clamp:4;font-size:16px;line-height:1.4}
 .brief>p,.brief>div,.brief>a{margin-left:0}
 .row{padding:6px 0;line-height:1.4}.row>div:first-child{flex-basis:100%}
+.note{flex-wrap:wrap}
 .choice{flex-wrap:wrap;gap:4px}.choice>:first-child{flex:1 0 100%}
 .first{margin-top:0}.first h1{font-size:29px}
 }

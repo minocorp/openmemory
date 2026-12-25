@@ -45,7 +45,8 @@ async fn three_hundred_notes_arrive_with_their_folders_once() -> Outcome {
     assert_eq!(subjects(&memory)?, wanted);
     assert!(mino.get("/").await?.says("300 files brought in"));
     let home = mino.get("/").await?;
-    assert!(home.says("300 files, found by search"), "{}", home.body());
+    let listed = "href=\"/all?files=true\">300 files brought in</a>";
+    assert!(home.says(listed), "{}", home.body());
     assert!(!home.says("area0/topic0"));
 
     let again = mino

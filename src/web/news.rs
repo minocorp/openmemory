@@ -1,7 +1,10 @@
 use std::collections::HashMap;
+use std::fmt::Write;
 
 use crate::clock::Moment;
 use crate::memory::{Change, ChangeId, Line, State, View};
+use crate::told::{capitalized, title};
+use crate::web::pieces::cut;
 
 // What happened in the memory since a moment, as far as it still counts.
 #[derive(Default)]
@@ -10,8 +13,8 @@ pub(super) struct News<'a> {
     pub(super) fresh: Vec<&'a Line>,
     pub(super) brought: Vec<(&'a Change, usize)>,
     pub(super) forgotten: usize,
-    // How many lines each save added, for the ones that can be undone here.
-    undoable: HashMap<ChangeId, usize>,
+    // What each save added, for the ones that can be undone here.
+    undoable: HashMap<ChangeId, Vec<&'a Line>>,
     pub(super) events: bool,
 }
 
@@ -34,7 +37,8 @@ impl<'a> News<'a> {
                 .filter(|line| line.state != State::Removed);
             let (notes, said): (Vec<&&Line>, Vec<&&Line>) = added.partition(|line| line.is_note());
             if view.may_turn(event.change.id) {
-                news.undoable.insert(event.change.id, said.len());
+                let said = said.iter().map(|line| **line).collect();
+                news.undoable.insert(event.change.id, said);
             }
             if !notes.is_empty() {
                 news.brought.push((event.change, notes.len()));
@@ -50,14 +54,29 @@ impl<'a> News<'a> {
         news
     }
 
-    // The label of the undo button, if this reader may undo the save.
-    pub(super) fn undo(&self, change: ChangeId) -> Option<String> {
-        self.undoable.get(&change).map(|&lines| {
-            if lines > 1 {
-                format!("Undo all {lines}")
-            } else {
-                "Undo".to_owned()
+    // The label of the undo button on a line, which says what else it takes along.
+    pub(super) fn undo(&self, line: &Line) -> Option<String> {
+        let mut others = self
+            .undoable
+            .get(&line.change)?
+            .iter()
+            .filter(|other| other.id != line.id);
+        let Some(first) = others.next() else {
+            return Some("Undo".to_owned());
+        };
+        let named = if first.label == line.label {
+            title(&first.subject).to_owned()
+        } else {
+            capitalized(&first.label)
+        };
+        let (start, long) = cut(&named, 24);
+        let mut label = format!("Undo, also {start}{}", if long { "…" } else { "" });
+        match others.count() {
+            0 => {}
+            more => {
+                write!(label, " and {more} more").ok();
             }
-        })
+        }
+        Some(label)
     }
 }

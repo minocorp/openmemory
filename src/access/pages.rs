@@ -22,6 +22,7 @@ pub(crate) fn router() -> Router<App> {
         .route("/sign-out", post(signing::sign_out))
         .route("/link/{token}", get(signing::link_page).post(signing::join))
         .route("/link/{token}/start", post(signing::start_join))
+        .route("/link/{token}/sign-in", post(signing::sign_in_again))
         .route(
             "/oauth/authorize",
             get(consent::consent_page).post(consent::decide),

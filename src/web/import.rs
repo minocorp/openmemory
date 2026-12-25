@@ -4,9 +4,11 @@ use axum::routing::{MethodRouter, get};
 use maud::html;
 
 use crate::access::browsers::Visitor;
+use crate::access::people;
 use crate::app::App;
 use crate::bring::{BringError, Brought, Reason, Spool, TOO_MUCH, bring, zipped};
 use crate::failure::Failure;
+use crate::told::capitalized;
 use crate::web::page::{Frame, page};
 use crate::web::pieces::{plural, undo_button};
 use crate::web::screen;
@@ -30,11 +32,25 @@ fn framed(content: maud::Html) -> Html<String> {
     page(frame, content)
 }
 
-async fn ask(_visitor: Visitor) -> Html<String> {
-    framed(html! {
+async fn ask(State(app): State<App>, visitor: Visitor) -> Result<Html<String>, Failure> {
+    let me = visitor.viewer.person;
+    let others = app
+        .run(move |app| {
+            let everyone = people::all(&app.db().read())?;
+            Ok::<_, rusqlite::Error>(
+                everyone
+                    .into_iter()
+                    .filter(|person| person.id != me)
+                    .map(|person| capitalized(&person.name))
+                    .collect::<Vec<_>>(),
+            )
+        })
+        .await?;
+    Ok(framed(html! {
         div.first {
             h1 { "Bring your notes" }
-            p { "Markdown and text files arrive as they are, each under its own path. What you say later outranks them." }
+            p { "Only Markdown and text files (.md, .markdown, .txt) are taken; anything else stays behind. Each arrives as it is, under its own path. What you say later outranks them." }
+            @if !others.is_empty() { p { (others.join(" and ")) " will see them too." } }
             div.step {
                 label.pick { "Choose a folder" input id="folder" type="file" webkitdirectory multiple; }
                 p id="status" role="status" {}
@@ -45,7 +61,7 @@ async fn ask(_visitor: Visitor) -> Html<String> {
             }
             p.dim { "In a terminal: " code { "openmemory import <folder or zip>" } }
         }
-    })
+    }))
 }
 
 enum Upload {

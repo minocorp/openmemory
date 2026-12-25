@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use axum::response::Html;
 use maud::html;
@@ -44,9 +44,16 @@ pub(super) fn results(screen: &Screen<'_>, query: &str) -> Result<Html<String>, 
         }
     }
     // A hit on an old value leads to what holds now.
+    let mut before = HashMap::new();
     for &old in &past {
         for line in view.successors(old) {
-            if line.text != ENDED && seen.insert(line.id) {
+            if line.text == ENDED {
+                continue;
+            }
+            if old.state == State::Over {
+                before.entry(line.id).or_insert(old);
+            }
+            if seen.insert(line.id) {
                 now.push(line);
             }
         }
@@ -61,10 +68,22 @@ pub(super) fn results(screen: &Screen<'_>, query: &str) -> Result<Html<String>, 
     let marks = Marks::new(query);
     let row = |line: &Line| -> Result<maud::Html, Failure> {
         let mut row = Row::of(line, &marks);
+        let full = screen.app.memory().text(line)?;
         let text;
         if line.is_note() {
-            text = excerpt(&screen.app.memory().text(line)?, query);
+            text = excerpt(&full, query);
             row.text = &text;
+        }
+        if let Some(old) = before.get(&line.id) {
+            let old = screen.app.memory().text(old)?;
+            let shown = format!("{} {} {full}", line.subject, line.label);
+            // A word that only the old value holds is why the line was found.
+            let lost = query.split_whitespace().find(|word| {
+                Marks::first(word, &old).is_some() && Marks::first(word, &shown).is_none()
+            });
+            if let Some(word) = lost {
+                row.under = html! { p.dim { "Was: " (marks.show(&excerpt(&old, word))) } };
+            }
         }
         Ok(row.show(view))
     };

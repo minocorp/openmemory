@@ -1,7 +1,7 @@
 mod common;
 
 use axum::http::StatusCode;
-use common::{Memory, Outcome, Part};
+use common::{Memory, Outcome, Part, zip_of};
 use serde_json::json;
 
 #[tokio::test]
@@ -262,5 +262,164 @@ async fn a_line_and_a_file_are_added_and_the_file_opens() -> Outcome {
         )
         .await?;
     assert!(secret.says("Not saved: this looks like a password."));
+    Ok(())
+}
+
+#[tokio::test]
+async fn sign_in_leads_nowhere_but_here() -> Outcome {
+    let memory = Memory::new()?;
+    for next in [
+        "/%09/evil.example/x",
+        "/%0b/evil.example",
+        "/%5cevil.example",
+    ] {
+        let page = memory.mino.get(&format!("/sign-in?next={next}")).await?;
+        assert_eq!(page.location, "/", "{next}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_import_page_says_who_will_see_the_notes() -> Outcome {
+    let memory = Memory::new()?;
+    let alone = memory.mino.get("/import").await?;
+    assert!(!alone.says("will see them"));
+    assert!(alone.says("Only Markdown and text files"));
+    memory.another("dana")?;
+    let shared = memory.mino.get("/import").await?;
+    assert!(shared.says("Dana will see them too"), "{}", shared.body());
+    Ok(())
+}
+
+#[tokio::test]
+async fn undo_names_what_it_takes_out() -> Outcome {
+    let memory = Memory::new()?;
+    let mino = &memory.mino;
+    mino.says(json!([
+        {"subject": "Acme", "label": "fee", "text": "450,000 KRW"},
+        {"subject": "Acme", "label": "contact", "text": "Ms Park"},
+    ]))
+    .await?;
+    mino.says(json!([
+        {"subject": "Cedar", "label": "one", "text": "1"},
+        {"subject": "Cedar", "label": "two", "text": "2"},
+        {"subject": "Cedar", "label": "three", "text": "3"},
+        {"subject": "Cedar", "label": "four", "text": "4"},
+        {"subject": "Cedar", "label": "five", "text": "5"},
+    ]))
+    .await?;
+    let home = mino.get("/changes").await?;
+    assert!(home.says("Undo, also Contact<"), "{}", home.body());
+    assert!(home.says("Undo, also Fee<"));
+    assert!(home.says("and 3 more<"));
+
+    let change: i64 = memory.database()?.query_row(
+        "SELECT change FROM line WHERE subject = 'Cedar' LIMIT 1",
+        [],
+        |row| row.get(0),
+    )?;
+    let undone = mino
+        .post("/undo", &[("change", &change.to_string())])
+        .await?;
+    let home = mino.get(&undone.location).await?;
+    for named in [
+        "Cedar · One: 1",
+        "Cedar · Two: 2",
+        "Cedar · Three: 3",
+        "and 2 more",
+    ] {
+        assert!(home.says(named), "{named}: {}", home.body());
+    }
+    assert!(!home.says("Cedar · Four"));
+    Ok(())
+}
+
+// Everything said before now is old news, and this is the visit it is measured from.
+fn visited(memory: &Memory) -> rusqlite::Result<()> {
+    let database = memory.database()?;
+    database.execute("UPDATE change SET at = '2026-01-01T00:00:00Z'", [])?;
+    database.execute(
+        "UPDATE person SET seen_at = '2026-01-02T00:00:00Z', seen_before = '2026-01-02T00:00:00Z'",
+        [],
+    )?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_old_value_is_shown_whole() -> Outcome {
+    let memory = Memory::new()?;
+    let mino = &memory.mino;
+    let before = "The meeting is on Tuesdays in the morning";
+    let old = mino.told("Acme", "meeting", before).await?;
+    visited(&memory)?;
+    mino.says(json!([{"subject": "Acme", "label": "meeting",
+        "text": format!("{before}, from next month"), "replaces": [old]}]))
+        .await?;
+    let home = mino.get("/").await?;
+    assert!(
+        home.says(&format!("<span class=\"sr\">Before: </span>{before}</p>")),
+        "{}",
+        home.body()
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_is_about_you_is_called_so() -> Outcome {
+    let memory = Memory::new()?;
+    memory.mino.told("me", "birthday", "14 March").await?;
+    let home = memory.mino.get("/").await?;
+    assert!(home.says(">About you</a>"), "{}", home.body());
+    assert!(!home.says("How you want things done"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn files_stand_once_on_the_home_page() -> Outcome {
+    let memory = Memory::new()?;
+    let mino = &memory.mino;
+    mino.told("Acme", "fee", "1").await?;
+    let zip = zip_of(&[("a.md", "one"), ("b.md", "two")])?;
+    mino.upload("/import", &[Part::File("zip", "n.zip", &zip)])
+        .await?;
+    let first = mino.get("/").await?;
+    assert_eq!(
+        first.body().matches(">From files<").count(),
+        1,
+        "{}",
+        first.body()
+    );
+    visited(&memory)?;
+    let more = zip_of(&[("c.md", "three")])?;
+    mino.upload("/import", &[Part::File("zip", "n.zip", &more)])
+        .await?;
+    let later = mino.get("/").await?;
+    assert_eq!(
+        later.body().matches(">From files<").count(),
+        1,
+        "{}",
+        later.body()
+    );
+    assert!(later.says("1 file brought in"));
+    assert!(later.says("3 files in all"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_hit_on_an_old_value_shows_it_under_what_holds() -> Outcome {
+    let memory = Memory::new()?;
+    let mino = &memory.mino;
+    let old = mino.told("Hanbit", "contact", "Seoyeon Park").await?;
+    mino.says(
+        json!([{"subject": "Hanbit", "label": "contact", "text": "Jiho Kim", "replaces": [old]}]),
+    )
+    .await?;
+    let found = mino.get("/?q=seoyeon").await?;
+    assert!(
+        found.says("Was: <mark>Seoyeon</mark> Park"),
+        "{}",
+        found.body()
+    );
+    assert!(!mino.get("/?q=jiho").await?.says("Was: "));
     Ok(())
 }

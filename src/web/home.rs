@@ -9,17 +9,18 @@ use crate::clock::Moment;
 use crate::copies;
 use crate::failure::Failure;
 use crate::memory::{ChangeId, Line, Turn, WEB};
-use crate::told::{date, title, told};
+use crate::told::{capitalized, date, title, told, value};
 use crate::web::changed::changed;
 use crate::web::long::some_then_more;
 use crate::web::news::News;
 use crate::web::page::{Frame, page};
-use crate::web::pieces::{fact, label_of, link, plural, turn_button, undo_button};
+use crate::web::pieces::{cut, fact, label_of, link, plural, turn_button, undo_button};
 use crate::web::rest::Rest;
 use crate::web::{Screen, first, forgotten, screen, search};
 
 const CHANGED: (usize, usize) = (8, 30);
 const NEW: (usize, usize) = (5, 30);
+const NAMED: usize = 3;
 
 #[derive(Debug, Deserialize)]
 pub(super) struct Asked {
@@ -32,16 +33,25 @@ pub(super) async fn front(
     visitor: Visitor,
     Query(asked): Query<Asked>,
 ) -> Result<Html<String>, Failure> {
+    let owner = visitor.owner;
     screen(app, visitor, move |screen| {
+        // Without a time zone of its own the server dates everything in UTC.
+        let utc = owner
+            && screen.app.config().setting("TZ").is_none()
+            && Moment::now().local().offset().seconds() == 0;
         match asked.q.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
             Some(query) => search::results(&screen, query),
-            None => home(screen, asked.done.map(ChangeId)),
+            None => home(screen, asked.done.map(ChangeId), utc),
         }
     })
     .await
 }
 
-fn home(mut screen: Screen<'_>, done: Option<ChangeId>) -> Result<Html<String>, Failure> {
+fn home(
+    mut screen: Screen<'_>,
+    done: Option<ChangeId>,
+    utc: bool,
+) -> Result<Html<String>, Failure> {
     let since = screen.app.memory().visit(screen.view.person())?;
     screen.view = screen.app.memory().view(&screen.viewer)?;
     let view = &screen.view;
@@ -62,6 +72,12 @@ fn home(mut screen: Screen<'_>, done: Option<ChangeId>) -> Result<Html<String>, 
                 div.note role="alert" { (warning) }
             }
             @if let Some(done) = done { (notice(&screen, done)) }
+            // Shown by the script when the browser is in another time zone.
+            @if utc {
+                div.note hidden data-utc {
+                    span { "Dates here are in UTC. For your own time, set " code { "TZ=" span data-zone { "Area/City" } } " in openmemory.env in the server's data folder and restart it." }
+                }
+            }
             @if let Some(since) = since {
                 h1 { (headline(&news)) }
                 p.dim {
@@ -70,7 +86,7 @@ fn home(mut screen: Screen<'_>, done: Option<ChangeId>) -> Result<Html<String>, 
                         span.jump { " · " a href="#rest" { (rest.total) " unchanged" } }
                     }
                 }
-                (different(&screen, &news))
+                (different(&screen, &news, &rest))
                 (rest.show(&screen, &news))
             } @else {
                 h1 { "What your agents know" }
@@ -89,6 +105,7 @@ fn home(mut screen: Screen<'_>, done: Option<ChangeId>) -> Result<Html<String>, 
     let frame = Frame {
         query: Some(""),
         footer: Some(footer),
+        script: utc,
         ..Frame::default()
     };
     Ok(page(frame, content))
@@ -150,6 +167,11 @@ fn notice(screen: &Screen<'_>, done: ChangeId) -> Markup {
         return Markup::default();
     };
     let change = event.change;
+    let (notes, gone): (Vec<&&Line>, Vec<&&Line>) = event
+        .added
+        .iter()
+        .filter(|line| line.forgotten_by.is_none())
+        .partition(|line| line.is_note());
     let whose = if &*change.agent == WEB {
         "Your change".to_owned()
     } else {
@@ -160,8 +182,15 @@ fn notice(screen: &Screen<'_>, done: ChangeId) -> Markup {
             span {
                 b { @if change.undone { "Undone." } @else { "Put back." } }
                 " " (whose) " from " (date(change.at))
-                @if change.undone { " is out of memory. Everything else stays." }
-                @else { " is in memory again." }
+                @if change.undone {
+                    " is out of memory. Everything else stays."
+                    @for line in gone.iter().take(NAMED) {
+                        br;
+                        (title(&line.subject)) " · " (capitalized(&line.label)) ": " (cut(value(line), 80).0)
+                    }
+                    @if gone.len() > NAMED { br; "and " (gone.len() - NAMED) " more" }
+                    @if !notes.is_empty() { br; (plural(notes.len(), "file")) " brought in" }
+                } @else { " is in memory again." }
             }
             @if view.may_turn(done) {
                 @if change.undone {
@@ -176,14 +205,14 @@ fn notice(screen: &Screen<'_>, done: ChangeId) -> Markup {
 
 pub(super) fn undo_of(news: &News<'_>, line: &Line) -> Markup {
     html! {
-        @if let Some(label) = news.undo(line.change) {
+        @if let Some(label) = news.undo(line) {
             (undo_button(line.change, &label, &format!("{} {}", title(&line.subject), line.label)))
         }
     }
 }
 
 // What replaced something stands apart from what was only added.
-fn different(screen: &Screen<'_>, news: &News<'_>) -> Markup {
+fn different(screen: &Screen<'_>, news: &News<'_>, rest: &Rest<'_>) -> Markup {
     let changes = |lines: &[&Line]| changed_rows(screen, news, lines);
     let added = |lines: &[&Line]| new_rows(screen, news, lines);
     html! {
@@ -195,7 +224,7 @@ fn different(screen: &Screen<'_>, news: &News<'_>) -> Markup {
         @if !news.fresh.is_empty() || !news.brought.is_empty() {
             h2.added { "New" }
             (some_then_more(&news.fresh, NEW.0, NEW.1, added, rest_of_changes))
-            (brought(screen, news))
+            @if !news.brought.is_empty() { (rest.files(screen, news)) }
         }
     }
 }
@@ -222,27 +251,6 @@ pub(super) fn new_rows(screen: &Screen<'_>, news: &News<'_>, lines: &[&Line]) ->
 // The subject of a line, which opens it, and its label.
 fn named(line: &Line) -> Markup {
     html! { (name(&line.subject)) " " span.label { (label_of(line)) } }
-}
-
-pub(super) fn brought(screen: &Screen<'_>, news: &News<'_>) -> Markup {
-    html! {
-        div.fresh {
-            @for &(change, files) in news.brought.iter().take(5) {
-                div.fact {
-                    div.head {
-                        div.lead { b { "From files" } }
-                        div.by {
-                            span { (date(change.at)) }
-                            @if screen.view.may_turn(change.id) {
-                                (undo_button(change.id, "Undo", "the files brought in"))
-                            }
-                        }
-                    }
-                    div.body { p { (plural(files, "file")) " brought in" } }
-                }
-            }
-        }
-    }
 }
 
 fn rest_of_changes(more: usize) -> Markup {
