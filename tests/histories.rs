@@ -301,3 +301,24 @@ async fn a_file_imported_again_and_then_restored_has_one_current_version() -> Ou
     assert!(!found.contains("100 euros"), "{found}");
     Ok(())
 }
+
+#[tokio::test]
+async fn a_year_is_searched_for_and_is_no_line_number() -> Outcome {
+    let memory = Memory::new()?;
+    memory.mino.told("Bakery", "door", "opens at 2027").await?;
+    let answer = holds(&memory, "2027").await?;
+    assert!(answer.contains("opens at 2027"), "{answer}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_secret_in_a_text_file_of_any_name_is_refused() -> Outcome {
+    let memory = Memory::new()?;
+    let file = [
+        Part::Text("subject", "Acme"),
+        Part::File("file", "db.toml", b"password = \"hunter2!x\""),
+    ];
+    let page = memory.mino.upload("/add", &file).await?;
+    assert!(page.says("looks like a password"), "{}", page.text());
+    Ok(())
+}

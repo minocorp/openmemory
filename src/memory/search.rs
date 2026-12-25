@@ -107,7 +107,8 @@ pub(super) fn search<'a>(
             })
         })
         .collect();
-    hits.sort_by(|a, b| b.score.total_cmp(&a.score));
+    // Of two that match as well the newer one comes first.
+    hits.sort_by(|a, b| (b.score.total_cmp(&a.score)).then(b.line.id.cmp(&a.line.id)));
     hits.truncate(MOST_HITS);
     Ok(hits)
 }

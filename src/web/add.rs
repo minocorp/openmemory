@@ -19,9 +19,7 @@ use crate::web::{Screen, record, screen};
 
 const FILE_BYTES: u64 = 50 * 1024 * 1024;
 const FIELD_BYTES: usize = 1024 * 1024;
-const TEXT_FILES: [&str; 9] = [
-    "md", "txt", "env", "json", "pem", "key", "csv", "yaml", "yml",
-];
+const TEXT_BYTES: u64 = 5 * 1024 * 1024;
 
 #[derive(Default)]
 struct Added {
@@ -83,17 +81,12 @@ async fn add(
     .await
 }
 
-fn secret_in_file(name: &str, mut content: &File) -> std::io::Result<Option<&'static str>> {
-    let ending = name
-        .rsplit_once('.')
-        .map(|(_, ending)| ending.to_lowercase());
-    if !ending.is_some_and(|ending| TEXT_FILES.contains(&ending.as_str())) {
-        return Ok(None);
-    }
+// Whatever is written as text can hold a secret, whatever its name says.
+fn secret_in_file(mut content: &File) -> std::io::Result<Option<&'static str>> {
     let mut bytes = Vec::new();
-    content.read_to_end(&mut bytes)?;
+    content.take(TEXT_BYTES).read_to_end(&mut bytes)?;
     std::io::Seek::rewind(&mut content)?;
-    Ok(secret_in(&String::from_utf8_lossy(&bytes)))
+    Ok(std::str::from_utf8(&bytes).ok().and_then(secret_in))
 }
 
 fn save(
@@ -121,9 +114,9 @@ fn save(
     }
     let mut secret = secret_in(&format!("{label}: {text}"));
     if secret.is_none()
-        && let Some((name, content, _)) = &file
+        && let Some((_, content, _)) = &file
     {
-        secret = secret_in_file(name, content)?;
+        secret = secret_in_file(content)?;
     }
     if let Some(secret) = secret {
         let problem = format!("Not added: this looks like {secret}.");

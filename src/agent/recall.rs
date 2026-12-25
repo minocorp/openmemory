@@ -31,8 +31,11 @@ pub(super) fn recall(speaker: &Speaker<'_>, query: &str) -> rusqlite::Result<Str
             in_full(speaker, open)
         };
     }
-    if let Ok(id) = query.trim_start_matches('#').parse() {
-        return by_number(speaker, query, LineId(id));
+    // "2027" is a year unless there is a line of that number.
+    if let Ok(id) = query.trim_start_matches('#').parse().map(LineId)
+        && (query.starts_with('#') || speaker.view.get(id).is_some())
+    {
+        return by_number(speaker, query, id);
     }
     let about = on_subject(speaker.view, query);
     if about.is_empty() {
