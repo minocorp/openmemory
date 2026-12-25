@@ -13,6 +13,11 @@ use crate::memory::{ChangeId, IMPORT, LineId, Memory, NewLine, Viewer, one_line,
 pub(crate) use sources::{Spool, folder, zipped};
 
 pub(crate) const NOTE_BYTES: u64 = 5 * 1024 * 1024;
+// A small zip file can unpack into more than the disk holds.
+const IMPORT_BYTES: u64 = 500 * 1024 * 1024;
+const IMPORT_FILES: usize = 50_000;
+pub(crate) const TOO_MUCH: &str =
+    "an import takes at most 500 MB unpacked and 50,000 files, so nothing was brought in";
 const PRIVATE_FILE: &str = "me.md";
 
 // The content of one file, or nothing if it is too large to be a note.
@@ -55,6 +60,8 @@ pub(crate) enum BringError {
     Read(#[from] io::Error),
     #[error("the database failed")]
     Database(#[from] rusqlite::Error),
+    #[error("{TOO_MUCH}")]
+    TooMuch,
 }
 
 pub(crate) fn is_note_name(path: &str) -> bool {
@@ -95,8 +102,16 @@ pub(crate) fn bring(
             .collect();
         let mut out = Brought::default();
         let mut taken = HashSet::new();
+        let (mut files, mut bytes) = (0, 0);
         for entry in notes {
             let (path, content) = entry?;
+            files += 1;
+            bytes += content
+                .as_ref()
+                .map_or(NOTE_BYTES, |content| content.len() as u64);
+            if files > IMPORT_FILES || bytes > IMPORT_BYTES {
+                return Err(BringError::TooMuch);
+            }
             let path = clean(&path);
             if !is_note_name(&path) || !taken.insert(path.clone()) || !view.may_write(&path) {
                 continue;
@@ -156,4 +171,28 @@ pub fn import(app: &App, path: &Path) -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+
+    fn imported(app: &App, count: usize, size: usize) -> Result<Brought, BringError> {
+        let owner = people::owner_viewer(&app.db().read()).unwrap();
+        let entries = (0..count).map(move |_| Ok(("a.md".to_owned(), Some(vec![b'a'; size]))));
+        bring(app.memory(), &owner, entries)
+    }
+
+    #[test]
+    fn an_import_takes_only_so_many_files_and_bytes() {
+        let folder = tempfile::tempdir().unwrap();
+        let app = App::open(Config::in_folder(folder.path()).unwrap()).unwrap();
+        app.db().write(|tx| people::first_owner(tx, "Kim")).unwrap();
+        for (count, size) in [(IMPORT_FILES + 1, 1), (101, 5 * 1024 * 1024)] {
+            let refused = imported(&app, count, size);
+            assert!(matches!(refused, Err(BringError::TooMuch)), "{count}");
+        }
+        assert_eq!(imported(&app, 1, 1).unwrap().stored, 1);
+    }
 }

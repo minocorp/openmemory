@@ -5,7 +5,7 @@ use maud::html;
 
 use crate::access::browsers::Visitor;
 use crate::app::App;
-use crate::bring::{BringError, Brought, Reason, Spool, bring, zipped};
+use crate::bring::{BringError, Brought, Reason, Spool, TOO_MUCH, bring, zipped};
 use crate::failure::Failure;
 use crate::web::page::{Frame, page};
 use crate::web::pieces::{plural, undo_button};
@@ -105,6 +105,7 @@ async fn receive(
         let brought = brought.map_err(|error| match error {
             BringError::Read(_) => Failure::Refused("a file in the upload could not be read"),
             BringError::Database(error) => Failure::Database(error),
+            BringError::TooMuch => Failure::Refused(TOO_MUCH),
         })?;
         Ok(framed(report(&brought)))
     })
