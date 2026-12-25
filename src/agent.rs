@@ -62,7 +62,7 @@ impl Agents {
         let answer = match tool {
             words::REMEMBER => write(&|writing| saving::remember(writing, arguments.get("lines")))?,
             words::FORGET => {
-                write(&|writing| saving::forget(writing, &item::numbers(arguments.get("ids"))))?
+                write(&|writing| saving::forget(writing, &item::line_ids(arguments.get("ids"))))?
             }
             words::RECALL => {
                 let view = self.memory.view(&caller.viewer)?;

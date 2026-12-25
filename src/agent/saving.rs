@@ -61,7 +61,7 @@ fn save(writing: &mut Writing<'_>, item: &Item) -> rusqlite::Result<String> {
     // What ends a private line stays private, and leaves shared ones alone.
     let (private, shared): (Vec<&Line>, Vec<&Line>) =
         ending.into_iter().partition(|line| line.is_private());
-    let (ending, kept) = if private.is_empty() && spelled(&item.subject) != ME {
+    let (mut ending, untouched) = if private.is_empty() && spelled(&item.subject) != ME {
         (shared, private)
     } else {
         (private, shared)
@@ -79,28 +79,28 @@ fn save(writing: &mut Writing<'_>, item: &Item) -> rusqlite::Result<String> {
             && spelled(&line.label) == spelled(&item.label)
             && line.text == item.text
     });
-    let known = same.filter(|line| !item.adds_to(line, &ending));
-    let mut ending = ending;
-    if let Some(line) = same
-        && known.is_none()
-        && ending.iter().all(|old| old.id != line.id)
-    {
-        ending.push(line);
-    }
-    let (done, id) = if let Some(line) = known {
-        ending.clear();
-        ("Saved already as", line.id)
-    } else {
-        let line = NewLine {
-            subject: &subject,
-            label: &item.label,
-            text: &item.text,
-            why: Some(&item.why),
-            unfinished: item.unfinished,
-            ..NewLine::default()
-        };
-        let olds: Vec<LineId> = ending.iter().map(|line| line.id).collect();
-        ("Saved", writing.add(&line, &olds)?)
+    let (done, id) = match same {
+        Some(line) if !item.adds_to(line, &ending) => {
+            ending.clear();
+            ("Saved already as", line.id)
+        }
+        _ => {
+            if let Some(line) = same
+                && ending.iter().all(|old| old.id != line.id)
+            {
+                ending.push(line);
+            }
+            let line = NewLine {
+                subject: &subject,
+                label: &item.label,
+                text: &item.text,
+                why: Some(&item.why),
+                unfinished: item.unfinished,
+                ..NewLine::default()
+            };
+            let olds: Vec<LineId> = ending.iter().map(|line| line.id).collect();
+            ("Saved", writing.add(&line, &olds)?)
+        }
     };
     let mut out = format!(
         "{done} #{id} {subject} · {}: {}",
@@ -110,17 +110,17 @@ fn save(writing: &mut Writing<'_>, item: &Item) -> rusqlite::Result<String> {
     if !ending.is_empty() {
         let _ = write!(out, " (ended {})", quoted(&ending));
     }
-    if !kept.is_empty() {
+    if !untouched.is_empty() {
         let _ = write!(
             out,
             "\n {} is shared and still holds; a line on me cannot end it.",
-            listed(kept.iter().map(|line| line.id))
+            listed(untouched.iter().map(|line| line.id))
         );
     }
-    let same = writing.view().holding().filter(|line| {
+    let namesakes = writing.view().holding().filter(|line| {
         line.id != id && line.subject == subject && spelled(&line.label) == spelled(&item.label)
     });
-    for line in same {
+    for line in namesakes {
         let _ = write!(
             out,
             "\n #{0} has the same subject and label and still holds: \"{1}\". If this changes it, send this line again with replaces: [{0}].",

@@ -23,7 +23,7 @@ fn field(item: &Value, name: &str) -> String {
 }
 
 // Some models write a whole number as 12.0.
-fn whole(number: &Number) -> Option<LineId> {
+fn line_id(number: &Number) -> Option<LineId> {
     let text = number.to_string();
     text.strip_suffix(".0")
         .unwrap_or(&text)
@@ -32,13 +32,13 @@ fn whole(number: &Number) -> Option<LineId> {
         .map(LineId)
 }
 
-pub(super) fn numbers(value: Option<&Value>) -> Vec<LineId> {
+pub(super) fn line_ids(value: Option<&Value>) -> Vec<LineId> {
     match value {
         Some(Value::Array(values)) => values
             .iter()
-            .flat_map(|value| numbers(Some(value)))
+            .flat_map(|value| line_ids(Some(value)))
             .collect(),
-        Some(Value::Number(number)) => whole(number).into_iter().collect(),
+        Some(Value::Number(number)) => line_id(number).into_iter().collect(),
         Some(Value::String(text)) => text
             .split(|c: char| !c.is_ascii_digit())
             .filter_map(|part| part.parse().ok())
@@ -59,7 +59,7 @@ impl Item {
             why: field(item, "why"),
             unfinished: matches!(item.get("unfinished"), Some(Value::Bool(true)))
                 || field(item, "unfinished") == "true",
-            replaces: numbers(item.get("replaces")),
+            replaces: line_ids(item.get("replaces")),
         }
     }
 
