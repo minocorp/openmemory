@@ -73,6 +73,43 @@ pub fn router(app: App) -> Router {
         .with_state(app)
 }
 
+pub async fn serve(app: App) -> anyhow::Result<()> {
+    let listen = app.config().listen;
+    let listeners = listeners(listen).await?;
+    let mut stop = signal(SignalKind::terminate()).context("wait for the stop signal")?;
+    let place = copies::Place::configured(app.config())?;
+    let (stopping, stopped) = oneshot::channel();
+    let copies = tokio::spawn(copies::run(app.clone(), place, stopped));
+    tracing::info!(%listen, "serving");
+    if let Some(link) = app
+        .db()
+        .write(|tx| access::first_link(app.config(), tx))
+        .context("make the first link")?
+    {
+        tracing::info!("nobody uses this memory yet, open this link to start: {link}");
+    }
+    let service = router(app).into_make_service_with_connect_info::<SocketAddr>();
+    let (ending, ended) = watch::channel(());
+    let mut servers = JoinSet::new();
+    for listener in listeners {
+        let mut ended = ended.clone();
+        let server = axum::serve(listener, service.clone()).with_graceful_shutdown(async move {
+            let _ = ended.changed().await;
+        });
+        servers.spawn(server.into_future());
+    }
+    tokio::select! {
+        _ = stop.recv() => {}
+        _ = tokio::signal::ctrl_c() => {}
+    }
+    let _ = ending.send(());
+    while let Some(served) = servers.join_next().await {
+        served.context("serve")?.context("serve")?;
+    }
+    let _ = stopping.send(());
+    copies.await.context("finish the copies")
+}
+
 async fn hook(
     State(app): State<App>,
     headers: HeaderMap,
@@ -109,7 +146,7 @@ async fn health(State(app): State<App>) -> Result<Response, Failure> {
 
 // The image has no shell, so the program asks itself.
 pub fn healthy(config: &Config) -> anyhow::Result<()> {
-    let address = local(config.listen);
+    let address = reachable_here(config.listen);
     let well = answers(address, Duration::from_secs(3))
         .with_context(|| format!("nothing answers on {address}"))?;
     anyhow::ensure!(well, "it does not answer well");
@@ -117,7 +154,7 @@ pub fn healthy(config: &Config) -> anyhow::Result<()> {
 }
 
 // Where this machine reaches what listens on `listen`.
-pub(crate) fn local(mut listen: SocketAddr) -> SocketAddr {
+pub(crate) fn reachable_here(mut listen: SocketAddr) -> SocketAddr {
     if listen.ip().is_unspecified() {
         listen.set_ip(if listen.is_ipv4() {
             Ipv4Addr::LOCALHOST.into()
@@ -173,43 +210,6 @@ fn taken(error: &anyhow::Error) -> bool {
     error
         .downcast_ref::<std::io::Error>()
         .is_some_and(|error| error.kind() == ErrorKind::AddrInUse)
-}
-
-pub async fn serve(app: App) -> anyhow::Result<()> {
-    let listen = app.config().listen;
-    let listeners = listeners(listen).await?;
-    let mut stop = signal(SignalKind::terminate()).context("wait for the stop signal")?;
-    let place = copies::Place::configured(app.config())?;
-    let (stopping, stopped) = oneshot::channel();
-    let copies = tokio::spawn(copies::run(app.clone(), place, stopped));
-    tracing::info!(%listen, "serving");
-    if let Some(link) = app
-        .db()
-        .write(|tx| access::first_link(app.config(), tx))
-        .context("make the first link")?
-    {
-        tracing::info!("nobody uses this memory yet, open this link to start: {link}");
-    }
-    let service = router(app).into_make_service_with_connect_info::<SocketAddr>();
-    let (ending, ended) = watch::channel(());
-    let mut servers = JoinSet::new();
-    for listener in listeners {
-        let mut ended = ended.clone();
-        let server = axum::serve(listener, service.clone()).with_graceful_shutdown(async move {
-            let _ = ended.changed().await;
-        });
-        servers.spawn(server.into_future());
-    }
-    tokio::select! {
-        _ = stop.recv() => {}
-        _ = tokio::signal::ctrl_c() => {}
-    }
-    let _ = ending.send(());
-    while let Some(served) = servers.join_next().await {
-        served.context("serve")?.context("serve")?;
-    }
-    let _ = stopping.send(());
-    copies.await.context("finish the copies")
 }
 
 #[cfg(test)]

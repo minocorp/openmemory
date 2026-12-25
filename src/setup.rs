@@ -16,7 +16,7 @@ use crate::access::secret::Secret;
 use crate::app::App;
 use crate::config::{self, Config};
 use crate::memory::PersonId;
-use crate::server::local;
+use crate::server::reachable_here;
 use crate::setup::agents::Agent;
 use crate::setup::files::Holds;
 use crate::setup::machine::Machine;
@@ -45,7 +45,8 @@ async fn setup_on(machine: &Machine, keeper: Keeper, config: Config) -> anyhow::
         return Ok(());
     }
     keeper.stop(machine)?;
-    let kept_by_hand = keeper == Keeper::Nobody && service::answering_now(local(config.listen));
+    let kept_by_hand =
+        keeper == Keeper::Nobody && service::answering_now(reachable_here(config.listen));
     let config = if kept_by_hand {
         config
     } else {
@@ -56,7 +57,7 @@ async fn setup_on(machine: &Machine, keeper: Keeper, config: Config) -> anyhow::
         .db()
         .write(|tx| people::first_owner(tx, &people::account_name()))?;
 
-    let address = local(app.config().listen);
+    let address = reachable_here(app.config().listen);
     if keeper != Keeper::Nobody {
         let program = std::env::current_exe().context("find this program")?;
         keeper.start(machine, &program).await?;
@@ -108,8 +109,8 @@ pub fn remove(config: Config) -> anyhow::Result<()> {
 }
 
 fn remove_from(machine: &Machine, keeper: Keeper, config: &Config) -> anyhow::Result<()> {
-    let address =
-        remote::elsewhere(machine)?.unwrap_or_else(|| format!("http://{}", local(config.listen)));
+    let address = remote::elsewhere(machine)?
+        .unwrap_or_else(|| format!("http://{}", reachable_here(config.listen)));
     // While this machine's own service still answers.
     let untold = agents::disconnect_on_server(machine, &address);
     let served = keeper.installed(machine);
