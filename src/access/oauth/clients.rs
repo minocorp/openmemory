@@ -75,8 +75,8 @@ fn store(db: &Connection, client: &Client) -> rusqlite::Result<()> {
     db.execute(
         "DELETE FROM client
          WHERE id NOT IN (SELECT client FROM connection WHERE client IS NOT NULL)
-           AND id NOT IN (SELECT id FROM client ORDER BY made_at DESC, rowid DESC LIMIT ?1)",
-        [MOST_UNUSED],
+           AND id NOT IN (SELECT id FROM client ORDER BY id = ?2 DESC, made_at DESC LIMIT ?1)",
+        params![MOST_UNUSED, client.id],
     )?;
     Ok(())
 }
